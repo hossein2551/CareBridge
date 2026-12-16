@@ -1,5 +1,13 @@
-
 package se.carebridge.appointment;
+
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import io.quarkus.panache.common.Page;
@@ -12,23 +20,13 @@ import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-
 import se.carebridge.appointment.dto.AppointmentPageResponse;
 import se.carebridge.appointment.dto.AppointmentRequest;
 import se.carebridge.appointment.dto.AppointmentResponse;
 import se.carebridge.healthcare.HealthcareUnitEntity;
 import se.carebridge.patient.PatientEntity;
 import se.carebridge.security.HealthcareAccessService;
-
-import java.sql.SQLException;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-
+import se.carebridge.outbox.OutboxService;
 @ApplicationScoped
 public class AppointmentService {
 
@@ -40,6 +38,9 @@ public class AppointmentService {
 
     @Inject
     HealthcareAccessService accessService;
+
+    @Inject
+    OutboxService outboxService;
 
     private AppointmentResponse toResponse(AppointmentEntity entity) {
         return new AppointmentResponse(
@@ -278,6 +279,18 @@ public class AppointmentService {
 
             throw error;
         }
+
+        outboxService.createEvent(
+            "Appointment",
+            appointment.id,
+            "AppointmentCreated",
+            Map.of(
+                "appointmentId", appointment.id,
+                "healthcareUnitId", unit.id,
+                "appointmentTime", appointment.appointmentTime.toString(),
+                "status", appointment.status.name()
+            )
+        );
 
         return toResponse(appointment);
     }
