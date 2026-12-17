@@ -10,9 +10,10 @@ asynchronous communication between the backend and
 future independent services.
 
 The current implementation focuses on reliable event
-storage, message routing, connection management,
-publisher confirmations, and recovery after temporary
-broker outages.
+storage, automatic outbox publication, concurrent
+event processing, message routing, connection
+management, publisher confirmations, and automatic
+recovery after temporary broker outages.
 
 ## Architecture
 
@@ -25,7 +26,7 @@ PostgreSQL
   |-- outbox_events
        |
        v
-Outbox Publisher (planned)
+Outbox Publisher Scheduler
        |
        v
 RabbitMQ: carebridge.events
@@ -38,9 +39,15 @@ RabbitMQ: carebridge.events
 Appointment creation and outbox event storage are
 performed within the same database transaction.
 
-The RabbitMQ publisher has been implemented and tested
-independently. Automatic publication of stored outbox
-events will be implemented in the next development phase.
+The Outbox Publisher automatically retrieves pending
+events from PostgreSQL and publishes them to RabbitMQ.
+
+Each event is processed in a separate database
+transaction and marked as PUBLISHED after successful
+broker confirmation.
+
+Independent notification and audit consumer services
+are planned for later development phases.
 
 ## Technologies
 
@@ -53,7 +60,9 @@ events will be implemented in the next development phase.
 | Database | PostgreSQL |
 | Database migrations | Flyway |
 | Infrastructure | Docker Compose |
-| Testing | JUnit 5 |
+| Testing | JUnit 5, Mockito, Quarkus Test |
+| Scheduling | Quarkus Scheduler |
+| Persistence | Hibernate ORM with Panache |
 
 ## Transactional Outbox
 
@@ -142,6 +151,150 @@ that cannot be routed to any queue.
 
 A successful publisher confirmation does not mean
 that a consumer has processed the message.
+
+## Automatic Outbox Publishing
+
+The outbox package contains three main components
+responsible for automatic event publication.
+
+### OutboxRepository
+
+The repository retrieves eligible pending events
+using PostgreSQL row-level locking.
+
+```sql
+SELECT *
+FROM outbox_events
+WHERE status = 'PENDING'
+  AND (
+      next_retry_at IS NULL
+      OR next_retry_at <= CURRENT_TIMESTAMP
+  )
+ORDER BY created_at ASC, id ASC
+LIMIT :batchSize
+FOR UPDATE SKIP LOCKED
+```
+
+The repository requires an active database transaction.
+
+FOR UPDATE SKIP LOCKED allows concurrent transactions
+to select different events without waiting for rows
+already locked by another transaction.
+
+Events are selected in creation-time order, with
+the event ID used as a secondary ordering criterion.
+Strict global publication order is not guaranteed
+during concurrent processing.
+
+### OutboxPublishingService
+
+The publishing service processes one event in a
+separate REQUIRES_NEW database transaction.
+
+The publication workflow is:
+
+1. Retrieve and lock an eligible pending event.
+2. Resolve the RabbitMQ routing key.
+3. Publish the event using its original UUID.
+4. Wait for successful broker confirmation.
+5. Mark the event as PUBLISHED.
+6. Set the publication timestamp.
+7. Commit the database transaction.
+
+If publication fails, the transaction is rolled
+back and the event remains PENDING.
+
+The database row remains locked during publication.
+
+The currently supported outbox event type is
+AppointmentCreated, mapped to appointment.created.
+
+Unsupported event types cause publication to fail.
+
+### OutboxPublisherScheduler
+
+Quarkus Scheduler automatically invokes the
+publishing service at configurable intervals.
+
+Each scheduler execution processes up to the
+configured number of events.
+
+Processing stops when no eligible events remain
+or when publication fails.
+
+Concurrent executions of the scheduled method are
+skipped within the same application instance.
+PostgreSQL row-level locking protects event
+selection across concurrent transactions.
+
+Interrupted operations preserve the thread's
+interrupted status.
+
+### Publisher configuration
+
+| Environment variable | Default | Purpose |
+| --- | --- | --- |
+| OUTBOX_PUBLISHER_ENABLED | true | Enable automatic publication |
+| OUTBOX_PUBLISHER_INTERVAL | 5s | Scheduler execution interval |
+| OUTBOX_PUBLISHER_BATCH_SIZE | 10 | Maximum events per execution |
+
+Example PowerShell configuration:
+
+```powershell
+$env:OUTBOX_PUBLISHER_ENABLED = "true"
+$env:OUTBOX_PUBLISHER_INTERVAL = "5s"
+$env:OUTBOX_PUBLISHER_BATCH_SIZE = "10"
+```
+
+These variables must be available to the backend
+process.
+
+The scheduler and RabbitMQ integration are disabled
+during regular backend tests.
+
+Dedicated integration test profiles enable the
+required components and use the isolated broker.
+
+## Failure Recovery
+
+When RabbitMQ becomes unavailable, unsuccessful
+publication attempts leave events in PostgreSQL.
+
+The scheduler attempts publication again during
+later executions.
+
+The RabbitMQ client supports automatic connection
+recovery after temporary network or broker failures.
+
+Once the connection becomes available, pending
+events can be published without manually invoking
+the publishing service.
+
+The current implementation retries at the scheduler
+interval. It does not yet update retry counters,
+apply exponential backoff, or automatically move
+permanently failing events to a failed state.
+
+A permanently failing event can delay subsequent
+events in the current implementation.
+
+### Delivery semantics
+
+The implementation follows an at-least-once
+publication approach.
+
+RabbitMQ publication and PostgreSQL transaction
+commit are separate operations.
+
+If RabbitMQ confirms a message but the database
+transaction fails before committing, the event
+may be published again during a later execution.
+
+The event UUID is preserved across publication
+attempts to support future consumer-side
+deduplication.
+
+Exactly-once delivery is not guaranteed.
 
 ## Local Development
 
@@ -248,16 +401,27 @@ use the isolated broker on port 5673.
 Run the regular backend tests from carebridge-api:
 
 ```powershell
-mvn clean test
+mvn clean test "-Djunit.jupiter.execution.parallel.enabled=false"
 ```
 
-RabbitMQ integration is disabled in the regular
-Quarkus test profile.
+RabbitMQ integration and automatic scheduling are
+disabled in the regular Quarkus test profile.
 
-Run the RabbitMQ integration tests separately:
+Before running integration tests:
+
+- Start the development RabbitMQ broker on port 5672.
+- Start the isolated RabbitMQ broker on port 5673.
+- Configure the PostgreSQL test database.
+- Configure the PostgreSQL and RabbitMQ credentials.
+- Ensure the isolated queues and outbox test table
+  contain no leftover test data.
+- Ensure no independent consumers are using the
+  isolated test queues.
+
+Run the RabbitMQ and outbox integration tests separately:
 
 ```powershell
-mvn "-Dtest=RabbitMqConnectionIT,RabbitMqConnectionManagerIT,RabbitMqRecoveryIT,RabbitMqPublisherIT,RabbitMqPublisherRecoveryIT,RabbitMqPublisherPersistenceIT" "-Djunit.jupiter.execution.parallel.enabled=false" test
+mvn "-Dtest=RabbitMqConnectionIT,RabbitMqConnectionManagerIT,RabbitMqRecoveryIT,RabbitMqPublisherIT,RabbitMqPublisherRecoveryIT,RabbitMqPublisherPersistenceIT,OutboxPublishingIT,OutboxPublishingRecoveryIT,OutboxSchedulerIT,OutboxSchedulerRecoveryIT" "-Djunit.jupiter.execution.parallel.enabled=false" test
 ```
 
 The integration tests cover:
@@ -279,7 +443,79 @@ The integration tests cover:
 - Publishing after broker recovery.
 - Message persistence across controlled restarts.
 
-Tests that share the same broker must run sequentially.
+Additional outbox tests cover:
+
+- Transactional appointment and event storage.
+- Rollback of appointment and outbox changes.
+- Pending event selection and retry eligibility.
+- Batch-size validation.
+- Concurrent event selection without overlapping rows.
+- Database lock release after transaction completion.
+- Publication failure and timeout handling.
+- Scheduler batch processing.
+- Automatic publication to both RabbitMQ queues.
+- Event preservation during controlled broker outages.
+- Automatic publication after broker recovery.
+- Event ID, routing key, metadata, and payload validation.
+
+Tests that share the same broker or database state
+must run sequentially.
+
+### Integration test classes
+
+| Test class | Test cases |
+| --- | ---: |
+| RabbitMqConnectionIT | 4 |
+| RabbitMqConnectionManagerIT | 8 |
+| RabbitMqRecoveryIT | 3 |
+| RabbitMqPublisherIT | 4 |
+| RabbitMqPublisherRecoveryIT | 1 |
+| RabbitMqPublisherPersistenceIT | 1 |
+| OutboxPublishingIT | 1 |
+| OutboxPublishingRecoveryIT | 1 |
+| OutboxSchedulerIT | 1 |
+| OutboxSchedulerRecoveryIT | 1 |
+| Total | 25 |
+
+### Regression test results
+
+Latest local regression results recorded on
+December 17, 2026:
+
+| Test suite | Passed | Failures | Errors |
+| --- | ---: | ---: | ---: |
+| Regular backend tests | 99 | 0 | 0 |
+| Messaging and outbox integration tests | 25 | 0 | 0 |
+| Total | 124 | 0 | 0 |
+
+The suites were executed separately.
+
+### Observed recovery and publication measurements
+
+| Scenario | Observed time |
+| --- | ---: |
+| Automatic connection recovery | 8.61 s |
+| Publisher recovery | 8.86 s |
+| Persistent message restart test | 5.64 s |
+| Automatic publication of 7 events | 3.26 s |
+| Automatic recovery and publication of 5 events | 9.94 s |
+| Broker, connection, and healthcheck recovery | 18.40 s |
+
+During the automatic scheduler recovery test,
+all five synthetic events remained pending during
+the outage and were subsequently published to both
+queues without manual publication.
+
+No duplicate messages were observed during the
+bounded verification period.
+
+These measurements describe individual controlled
+local test runs. They are not averages, benchmarks,
+or production service-level guarantees.
+
+The outbox-to-broker integration tests use synthetic
+outbox records. A complete REST appointment creation
+to RabbitMQ integration test remains future work.
 
 ## Stop the Test Environment
 
@@ -302,7 +538,8 @@ portfolio demonstration.
 
 The following features are not yet implemented:
 
-- Automatic publication of stored outbox events.
+- Persistent retry counters and failure tracking.
+- Automatic isolation of permanently failing events.
 - Application-level retry with exponential backoff.
 - Independent notification and audit services.
 - Consumer-side idempotency and deduplication.

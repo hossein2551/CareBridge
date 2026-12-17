@@ -21,6 +21,10 @@ CareBridge is a portfolio project exploring how a healthcare administration plat
 - **Event-driven messaging:** RabbitMQ infrastructure with durable queues, topic-based routing, persistent messages, and publisher confirmations.
 - **Connection resilience:** Automatic connection recovery, thread-safe connection management, and controlled shutdown during broker outages.
 - **Integration testing:** Automated tests for message routing, authentication, connection recovery, and message persistence across broker restarts.
+- **Automatic event publishing:** Scheduled publication of pending outbox events with configurable intervals and batch sizes.
+- **Concurrent event processing:** PostgreSQL row-level locking with FOR UPDATE SKIP LOCKED.
+- **Failure recovery:** Pending events remain in PostgreSQL during broker outages and are published automatically after recovery.
+
 ## Tech stack
 
 | Layer | Technology |
@@ -29,10 +33,12 @@ CareBridge is a portfolio project exploring how a healthcare administration plat
 | Database | PostgreSQL, Flyway migrations |
 | Authentication and authorization | Keycloak, OpenID Connect, role-based access control |
 | Frontend | Vue 3, TypeScript, Vite, Vue Router |
-| Testing | JUnit 5, REST Assured, Quarkus Test, Quarkus Test Security |
+| Testing | JUnit 5, Mockito, REST Assured, Quarkus Test, Quarkus Test Security |
 | Version control | Git and GitHub |
 | Messaging | RabbitMQ 4.2.9, AMQP, RabbitMQ Java Client |
 | Infrastructure | Docker, Docker Compose |
+| Scheduling | Quarkus Scheduler |
+
 ## Repository structure
 
 ```text
@@ -77,9 +83,77 @@ The current implementation includes:
 - Automated messaging and failure recovery tests.
 - Isolated Docker-based integration test environments.
 
-Automatic publication of stored outbox events and
-independent consumer services are planned for the
-next development phases.
+### Automatic outbox publishing
+
+Appointment creation stores an event in PostgreSQL
+within the same transaction as the appointment.
+
+The Outbox Publisher automatically retrieves pending
+events, locks them, and publishes them to RabbitMQ.
+
+```text
+Appointment REST API
+        |
+        v
+Appointment + Outbox Event
+(PostgreSQL transaction)
+        |
+        v
+Outbox Publisher Scheduler
+        |
+        v
+RabbitMQ Topic Exchange
+        |
+        +----> Notification Queue
+        |
+        +----> Audit Queue
+```
+
+Events are marked as PUBLISHED only after successful
+RabbitMQ publisher confirmation. If publication fails,
+the database transaction is rolled back and the event
+remains available for a later attempt.
+
+The publisher uses:
+
+- PostgreSQL FOR UPDATE SKIP LOCKED.
+- A separate database transaction per event.
+- Configurable publishing intervals and batch sizes.
+- Automatic connection recovery.
+- Persistent messages and publisher confirmations.
+
+### Publisher configuration
+
+| Environment variable | Default |
+| --- | --- |
+| OUTBOX_PUBLISHER_ENABLED | true |
+| OUTBOX_PUBLISHER_INTERVAL | 5s |
+| OUTBOX_PUBLISHER_BATCH_SIZE | 10 |
+
+### Observed integration test results
+
+The following measurements were recorded during
+local integration testing on December 17, 2026.
+
+| Scenario | Observed result |
+| --- | --- |
+| Automatic publication of 7 events | 3.26 seconds |
+| Automatic publication recovery after broker outage | 9.94 seconds |
+| Persistent messages across broker restart | Verified |
+| Events retained during tested broker outage | 5 of 5 |
+| Notification and audit queue delivery | Verified |
+
+These measurements describe controlled local tests,
+not production performance guarantees.
+
+The implementation follows an at-least-once delivery
+approach. Duplicate delivery remains possible if the
+broker confirms publication but the database transaction
+fails before committing.
+
+Advanced retry policies, independent consumer services,
+consumer-side deduplication, and dead-letter queues
+are planned for later development phases.
 
 For architecture details, installation instructions,
 integration tests, and current limitations, see the
@@ -174,7 +248,11 @@ Start Keycloak locally on `http://localhost:8180` and configure the development 
 For RabbitMQ setup and messaging integration tests,
 follow the [RabbitMQ integration guide](docs/rabbitmq-integration.md).
 
-From a terminal with the PostgreSQL password environment variable set:
+Start RabbitMQ using the integration guide before
+starting the backend with automatic event publishing enabled.
+
+From a terminal with both PostgreSQL and RabbitMQ
+password environment variables configured:
 
 ```powershell
 cd carebridge-api
@@ -224,6 +302,31 @@ Run the backend test suite from `carebridge-api` after configuring the test data
 mvn test
 ```
 
+### Backend regression test results
+
+The latest regression testing completed successfully:
+
+| Test suite | Passed | Failed |
+| --- | ---: | ---: |
+| Regular backend tests | 99 | 0 |
+| Messaging and outbox integration tests | 25 | 0 |
+| Total | 124 | 0 |
+
+The two suites were executed separately.
+
+Integration tests cover concurrent event selection,
+transaction rollback, message routing, persistent
+messages, automatic scheduling, and broker recovery.
+
+RabbitMQ and automatic scheduling are disabled during
+regular backend tests. Dedicated integration test
+profiles enable them when required.
+
+See the [RabbitMQ integration documentation](docs/rabbitmq-integration.md)
+for integration test commands and environment setup.
+
+### Frontend build
+
 Run the frontend production build from `carebridge-web`:
 
 ```powershell
@@ -235,6 +338,12 @@ The backend tests use a separate PostgreSQL test database (`carebridge_test_db`)
 ## Current scope and limitations
 
 CareBridge is intended as a learning and portfolio project. It does not provide electronic health record functionality, clinical decision support, full audit logging, production deployment automation, or a completed privacy/compliance assessment. Appointment status and date/time handling are simplified compared with a production scheduling system. Real-world deployments would require additional work on security, privacy, auditability, accessibility, resilience, and operations.
+
+The messaging implementation has been verified using
+synthetic events and controlled broker outages.
+Exactly-once delivery, advanced retry policies,
+consumer-side deduplication, dead-letter queues,
+and production-grade monitoring are not yet implemented.
 
 ## Project goals
 
@@ -269,4 +378,3 @@ Appointment booking and management with patient search, filtering, pagination, a
 Healthcare unit directory with search and patient relationships.
 
 ![CareBridge Healthcare Units](docs/screenshots/healthcare-units.png)
-
