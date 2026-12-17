@@ -66,11 +66,11 @@
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-jdbc-postgresql</artifactId>
         </dependency>
-<dependency>
-    <groupId>io.quarkus</groupId>
-    <artifactId>quarkus-test-security-oidc</artifactId>
-    <scope>test</scope>
-</dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-test-security-oidc</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-hibernate-validator</artifactId>
@@ -79,6 +79,12 @@
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-oidc</artifactId>
+        </dependency>
+        <!-- RabbitMQ Java Client -->
+        <dependency>
+            <groupId>com.rabbitmq</groupId>
+            <artifactId>amqp-client</artifactId>
+            <version>5.38.0</version>
         </dependency>
 
         <!-- Testing -->
@@ -94,7 +100,7 @@
             <artifactId>quarkus-test-security</artifactId>
             <scope>test</scope>
         </dependency>
-        
+
 <dependency>
     <groupId>io.quarkus</groupId>
     <artifactId>quarkus-test-security-jwt</artifactId>
@@ -102,10 +108,10 @@
 </dependency>
 
 
-        <dependency>
-            <groupId>io.rest-assured</groupId>
-            <artifactId>rest-assured</artifactId>
-            <scope>test</scope>
+                <dependency>
+                    <groupId>io.rest-assured</groupId>
+                    <artifactId>rest-assured</artifactId>
+                    <scope>test</scope>
         </dependency>
 
     </dependencies>
