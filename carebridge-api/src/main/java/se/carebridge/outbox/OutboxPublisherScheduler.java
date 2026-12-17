@@ -53,14 +53,19 @@ public class OutboxPublisherScheduler {
 
             for (int i = 0; i < batchSize; i++) {
 
-                boolean published =
-                    publishingService.publishNextEvent();
+                OutboxPublishResult result =
+                    publishingService.publishNextEventWithRetry();
 
-                if (!published) {
+                if (result == OutboxPublishResult.NO_EVENT
+                        || result == OutboxPublishResult.RETRY_SCHEDULED) {
                     break;
                 }
 
-                publishedCount++;
+                if (result == OutboxPublishResult.PUBLISHED) {
+                    publishedCount++;
+                }
+
+                // Permanent failures do not block other events.
             }
 
         } catch (InterruptedException e) {

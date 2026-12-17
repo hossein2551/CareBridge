@@ -70,8 +70,9 @@ class OutboxPublishingIT {
 
             try {
 
-                assertTrue(
-                    publishingService.publishNextEvent()
+                assertEquals(
+                    OutboxPublishResult.PUBLISHED,
+                    publishingService.publishNextEventWithRetry()
                 );
 
                 QuarkusTransaction.requiringNew().run(() -> {
@@ -104,8 +105,9 @@ class OutboxPublishingIT {
                     eventId
                 );
 
-                assertFalse(
-                    publishingService.publishNextEvent()
+                assertEquals(
+                    OutboxPublishResult.NO_EVENT,
+                    publishingService.publishNextEventWithRetry()
                 );
 
                 assertQueueEmpty(

@@ -24,6 +24,9 @@ CareBridge is a portfolio project exploring how a healthcare administration plat
 - **Automatic event publishing:** Scheduled publication of pending outbox events with configurable intervals and batch sizes.
 - **Concurrent event processing:** PostgreSQL row-level locking with FOR UPDATE SKIP LOCKED.
 - **Failure recovery:** Pending events remain in PostgreSQL during broker outages and are published automatically after recovery.
+- **Retry mechanism:** Configurable exponential backoff and jitter reduce repeated publication attempts during temporary failures.
+- **Persistent failure tracking:** Retry counters, retry timestamps, and error categories are stored in PostgreSQL.
+- **Permanent failure isolation:** Unsupported events are marked as FAILED without blocking subsequent eligible events.
 
 ## Tech stack
 
@@ -110,9 +113,15 @@ RabbitMQ Topic Exchange
 ```
 
 Events are marked as PUBLISHED only after successful
-RabbitMQ publisher confirmation. If publication fails,
-the database transaction is rolled back and the event
-remains available for a later attempt.
+RabbitMQ publisher confirmation.
+
+Temporary publication failures preserve the event
+in PostgreSQL and schedule another attempt using
+exponential backoff and jitter.
+
+Permanent event failures are marked as FAILED.
+Interrupted or unexpected failures roll back the
+database transaction.
 
 The publisher uses:
 
@@ -121,6 +130,10 @@ The publisher uses:
 - Configurable publishing intervals and batch sizes.
 - Automatic connection recovery.
 - Persistent messages and publisher confirmations.
+- Exponential backoff with configurable jitter.
+- Persistent retry counters and failure information.
+- Classification of transient and permanent failures.
+- Preservation of event UUIDs across retries.
 
 ### Publisher configuration
 
@@ -129,6 +142,19 @@ The publisher uses:
 | OUTBOX_PUBLISHER_ENABLED | true |
 | OUTBOX_PUBLISHER_INTERVAL | 5s |
 | OUTBOX_PUBLISHER_BATCH_SIZE | 10 |
+| OUTBOX_RETRY_INITIAL_DELAY_MS | 5000 |
+| OUTBOX_RETRY_MAX_DELAY_MS | 300000 |
+| OUTBOX_RETRY_MULTIPLIER | 2.0 |
+| OUTBOX_RETRY_JITTER | 0.2 |
+
+Temporary failures are retried without a fixed
+attempt limit. The default retry delay starts at
+5 seconds before jitter and increases exponentially
+up to a maximum of 5 minutes.
+
+Permanently failed events remain in PostgreSQL
+for investigation and do not block normal pending
+event selection.
 
 ### Observed integration test results
 
@@ -137,11 +163,16 @@ local integration testing on December 17, 2026.
 
 | Scenario | Observed result |
 | --- | --- |
-| Automatic publication of 7 events | 3.26 seconds |
-| Automatic publication recovery after broker outage | 9.94 seconds |
+| Automatic publication of 7 events | 2.54 seconds |
+| Automatic recovery of 5 events, standalone test | 35.31 seconds |
+| Automatic recovery of 5 events, regression test | 26.90 seconds |
 | Persistent messages across broker restart | Verified |
-| Events retained during tested broker outage | 5 of 5 |
-| Notification and audit queue delivery | Verified |
+| Events retained during tested broker outages | 5 of 5 per run |
+| Notification and audit queue delivery | 10 of 10 per recovery run |
+| Failed publication attempts before recovery | 15 and 12 |
+| Retry counters preserved after recovery | Verified |
+| Observed event loss | 0 |
+| Observed duplicate messages | 0 |
 
 These measurements describe controlled local tests,
 not production performance guarantees.
@@ -151,9 +182,10 @@ approach. Duplicate delivery remains possible if the
 broker confirms publication but the database transaction
 fails before committing.
 
-Advanced retry policies, independent consumer services,
-consumer-side deduplication, and dead-letter queues
-are planned for later development phases.
+Independent consumer services, consumer-side
+deduplication, dead-letter queues, and administrative
+replay of failed events are planned for later
+development phases.
 
 For architecture details, installation instructions,
 integration tests, and current limitations, see the
@@ -308,15 +340,21 @@ The latest regression testing completed successfully:
 
 | Test suite | Passed | Failed |
 | --- | ---: | ---: |
-| Regular backend tests | 99 | 0 |
+| Regular backend tests | 150 | 0 |
 | Messaging and outbox integration tests | 25 | 0 |
-| Total | 124 | 0 |
+| Total | 175 | 0 |
 
 The two suites were executed separately.
 
-Integration tests cover concurrent event selection,
-transaction rollback, message routing, persistent
-messages, automatic scheduling, and broker recovery.
+The automated test suites cover concurrent event
+selection, transaction rollback, message routing,
+persistent messages, automatic scheduling, retry
+policies, failure classification, permanent failure
+isolation, and broker recovery.
+
+Recovery tests verify that retry information is
+persisted during broker outages and that eligible
+events are automatically published after recovery.
 
 RabbitMQ and automatic scheduling are disabled during
 regular backend tests. Dedicated integration test
@@ -341,9 +379,18 @@ CareBridge is intended as a learning and portfolio project. It does not provide 
 
 The messaging implementation has been verified using
 synthetic events and controlled broker outages.
-Exactly-once delivery, advanced retry policies,
-consumer-side deduplication, dead-letter queues,
-and production-grade monitoring are not yet implemented.
+Exactly-once delivery, consumer-side deduplication,
+dead-letter queues, administrative replay of failed
+events, and production-grade monitoring are not
+yet implemented.
+
+The latest messaging regression tests were executed
+without a running Keycloak server. They do not
+constitute a complete end-to-end authentication test.
+
+The recovery measurements represent controlled local
+test scenarios, not production availability or
+performance guarantees.
 
 ## Project goals
 

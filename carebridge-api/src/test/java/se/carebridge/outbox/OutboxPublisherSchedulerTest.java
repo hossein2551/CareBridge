@@ -44,13 +44,13 @@ class OutboxPublisherSchedulerTest {
 
         scheduler.batchSize = 3;
 
-        when(publishingService.publishNextEvent())
-            .thenReturn(true);
+        when(publishingService.publishNextEventWithRetry())
+            .thenReturn(OutboxPublishResult.PUBLISHED);
 
         scheduler.publishPendingEvents();
 
         verify(publishingService, times(3))
-            .publishNextEvent();
+            .publishNextEventWithRetry();
 
         verifyNoMoreInteractions(publishingService);
     }
@@ -59,13 +59,13 @@ class OutboxPublisherSchedulerTest {
     void shouldStopWhenNoMoreEventsExist()
             throws Exception {
 
-        when(publishingService.publishNextEvent())
-            .thenReturn(true, true, false);
+        when(publishingService.publishNextEventWithRetry())
+            .thenReturn(OutboxPublishResult.PUBLISHED, OutboxPublishResult.PUBLISHED, OutboxPublishResult.NO_EVENT);
 
         scheduler.publishPendingEvents();
 
         verify(publishingService, times(3))
-            .publishNextEvent();
+            .publishNextEventWithRetry();
 
         verifyNoMoreInteractions(publishingService);
     }
@@ -74,8 +74,8 @@ class OutboxPublisherSchedulerTest {
     void shouldStopBatchWhenPublicationFails()
             throws Exception {
 
-        when(publishingService.publishNextEvent())
-            .thenReturn(true)
+        when(publishingService.publishNextEventWithRetry())
+            .thenReturn(OutboxPublishResult.PUBLISHED)
             .thenThrow(new IOException(
                 "Simulated connection failure"
             ));
@@ -85,7 +85,7 @@ class OutboxPublisherSchedulerTest {
         );
 
         verify(publishingService, times(2))
-            .publishNextEvent();
+            .publishNextEventWithRetry();
 
         verifyNoMoreInteractions(publishingService);
     }
@@ -94,7 +94,7 @@ class OutboxPublisherSchedulerTest {
     void shouldHandleConfirmationTimeout()
             throws Exception {
 
-        when(publishingService.publishNextEvent())
+        when(publishingService.publishNextEventWithRetry())
             .thenThrow(new TimeoutException(
                 "Simulated confirmation timeout"
             ));
@@ -104,7 +104,7 @@ class OutboxPublisherSchedulerTest {
         );
 
         verify(publishingService, times(1))
-            .publishNextEvent();
+            .publishNextEventWithRetry();
 
         verifyNoMoreInteractions(publishingService);
     }
@@ -127,7 +127,7 @@ class OutboxPublisherSchedulerTest {
     void shouldPreserveThreadInterruptStatus()
             throws Exception {
 
-        when(publishingService.publishNextEvent())
+        when(publishingService.publishNextEventWithRetry())
             .thenThrow(new InterruptedException(
                 "Simulated interruption"
             ));
@@ -141,7 +141,7 @@ class OutboxPublisherSchedulerTest {
             );
 
             verify(publishingService, times(1))
-                .publishNextEvent();
+                .publishNextEventWithRetry();
 
             verifyNoMoreInteractions(publishingService);
 
@@ -149,5 +149,61 @@ class OutboxPublisherSchedulerTest {
 
             Thread.interrupted();
         }
+    }
+
+    @Test
+    void shouldStopBatchWhenRetryIsScheduled()
+            throws Exception {
+
+        when(publishingService.publishNextEventWithRetry())
+            .thenReturn(
+                OutboxPublishResult.PUBLISHED,
+                OutboxPublishResult.RETRY_SCHEDULED
+            );
+
+        scheduler.publishPendingEvents();
+
+        verify(publishingService, times(2))
+            .publishNextEventWithRetry();
+
+        verifyNoMoreInteractions(publishingService);
+    }
+
+    @Test
+    void shouldContinueAfterPermanentFailure()
+            throws Exception {
+
+        when(publishingService.publishNextEventWithRetry())
+            .thenReturn(
+                OutboxPublishResult.PERMANENT_FAILURE,
+                OutboxPublishResult.PUBLISHED,
+                OutboxPublishResult.NO_EVENT
+            );
+
+        scheduler.publishPendingEvents();
+
+        verify(publishingService, times(3))
+            .publishNextEventWithRetry();
+
+        verifyNoMoreInteractions(publishingService);
+    }
+
+    @Test
+    void shouldRespectBatchSizeWithPermanentFailures()
+            throws Exception {
+
+        scheduler.batchSize = 3;
+
+        when(publishingService.publishNextEventWithRetry())
+            .thenReturn(
+                OutboxPublishResult.PERMANENT_FAILURE
+            );
+
+        scheduler.publishPendingEvents();
+
+        verify(publishingService, times(3))
+            .publishNextEventWithRetry();
+
+        verifyNoMoreInteractions(publishingService);
     }
 }

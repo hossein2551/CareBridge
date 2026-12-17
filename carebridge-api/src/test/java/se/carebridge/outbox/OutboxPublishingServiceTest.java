@@ -99,8 +99,9 @@ class OutboxPublishingServiceTest {
             OutboxStatus.PENDING
         );
 
-        assertTrue(
-            publishingService.publishNextEvent()
+        assertEquals(
+            OutboxPublishResult.PUBLISHED,
+            publishingService.publishNextEventWithRetry()
         );
 
         OutboxEventEntity event = findEvent(id);
@@ -139,9 +140,9 @@ class OutboxPublishingServiceTest {
             anyString()
         );
 
-        assertThrows(
-            IOException.class,
-            () -> publishingService.publishNextEvent()
+        assertEquals(
+            OutboxPublishResult.RETRY_SCHEDULED,
+            publishingService.publishNextEventWithRetry()
         );
 
         OutboxEventEntity event = findEvent(id);
@@ -152,6 +153,9 @@ class OutboxPublishingServiceTest {
         );
 
         assertNull(event.publishedAt);
+        assertEquals(1, event.retryCount);
+        assertNotNull(event.nextRetryAt);
+        assertNotNull(event.lastError);
 
         verifyPublication(id);
 
@@ -178,9 +182,9 @@ class OutboxPublishingServiceTest {
             anyString()
         );
 
-        assertThrows(
-            TimeoutException.class,
-            () -> publishingService.publishNextEvent()
+        assertEquals(
+            OutboxPublishResult.RETRY_SCHEDULED,
+            publishingService.publishNextEventWithRetry()
         );
 
         OutboxEventEntity event = findEvent(id);
@@ -191,6 +195,9 @@ class OutboxPublishingServiceTest {
         );
 
         assertNull(event.publishedAt);
+        assertEquals(1, event.retryCount);
+        assertNotNull(event.nextRetryAt);
+        assertNotNull(event.lastError);
 
         verifyPublication(id);
 
@@ -200,11 +207,12 @@ class OutboxPublishingServiceTest {
     }
 
     @Test
-    void shouldReturnFalseWhenNoPendingEventsExist()
+    void shouldReturnNoEventWhenNoPendingEventsExist()
             throws Exception {
 
-        assertFalse(
-            publishingService.publishNextEvent()
+        assertEquals(
+            OutboxPublishResult.NO_EVENT,
+            publishingService.publishNextEventWithRetry()
         );
 
         verifyNoInteractions(publisher);
@@ -223,12 +231,14 @@ class OutboxPublishingServiceTest {
             OutboxStatus.PENDING
         );
 
-        assertTrue(
-            publishingService.publishNextEvent()
+        assertEquals(
+            OutboxPublishResult.PUBLISHED,
+            publishingService.publishNextEventWithRetry()
         );
 
-        assertFalse(
-            publishingService.publishNextEvent()
+        assertEquals(
+            OutboxPublishResult.NO_EVENT,
+            publishingService.publishNextEventWithRetry()
         );
 
         verifyPublication(id);
@@ -244,16 +254,16 @@ class OutboxPublishingServiceTest {
     }
 
     @Test
-    void shouldRejectUnsupportedEventTypes() {
+    void shouldRejectUnsupportedEventTypes() throws Exception {
 
         UUID id = createEvent(
             "UnsupportedEvent",
             OutboxStatus.PENDING
         );
 
-        assertThrows(
-            IllegalArgumentException.class,
-            () -> publishingService.publishNextEvent()
+        assertEquals(
+            OutboxPublishResult.PERMANENT_FAILURE,
+            publishingService.publishNextEventWithRetry()
         );
 
         verifyNoInteractions(publisher);
@@ -261,14 +271,21 @@ class OutboxPublishingServiceTest {
         OutboxEventEntity event = findEvent(id);
 
         assertEquals(
-            OutboxStatus.PENDING,
+            OutboxStatus.FAILED,
             event.status
         );
 
         assertNull(event.publishedAt);
+        assertEquals(1, event.retryCount);
+        assertNull(event.nextRetryAt);
+
+        assertEquals(
+            "PERMANENT: PermanentOutboxException",
+            event.lastError
+        );
 
         System.out.println(
-            "Unsupported event type: publication rejected"
+            "Unsupported event type: marked as FAILED"
         );
     }
 

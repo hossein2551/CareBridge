@@ -1,6 +1,7 @@
 package se.carebridge.outbox;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -87,9 +88,9 @@ class OutboxPublishingRecoveryIT {
                 "Test RabbitMQ stopped"
             );
 
-            assertThrows(
-                IOException.class,
-                () -> publishingService.publishNextEvent()
+            assertEquals(
+                OutboxPublishResult.RETRY_SCHEDULED,
+                publishingService.publishNextEventWithRetry()
             );
 
             assertPending(eventId);
@@ -119,8 +120,11 @@ class OutboxPublishingRecoveryIT {
                 recoverySeconds
             );
 
-            assertTrue(
-                publishingService.publishNextEvent()
+            waitUntilRetryIsDue(eventId);
+
+            assertEquals(
+                OutboxPublishResult.PUBLISHED,
+                publishingService.publishNextEventWithRetry()
             );
 
             assertPublished(eventId);
@@ -141,8 +145,9 @@ class OutboxPublishingRecoveryIT {
                     eventId
                 );
 
-                assertFalse(
-                    publishingService.publishNextEvent()
+                assertEquals(
+                    OutboxPublishResult.NO_EVENT,
+                    publishingService.publishNextEventWithRetry()
                 );
 
                 assertQueueEmpty(
@@ -229,6 +234,10 @@ class OutboxPublishingRecoveryIT {
             );
 
             assertNull(event.publishedAt);
+            assertEquals(1, event.retryCount);
+            assertNotNull(event.nextRetryAt);
+            assertNotNull(event.lastError);
+            assertTrue(event.lastError.startsWith("TRANSIENT:"));
         });
     }
 
@@ -247,6 +256,9 @@ class OutboxPublishingRecoveryIT {
             );
 
             assertNotNull(event.publishedAt);
+            assertEquals(1, event.retryCount);
+            assertNull(event.nextRetryAt);
+            assertNull(event.lastError);
         });
     }
 
@@ -304,6 +316,42 @@ class OutboxPublishingRecoveryIT {
 
         assertEquals(0, state.getMessageCount());
         assertEquals(0, state.getConsumerCount());
+    }
+
+    private void waitUntilRetryIsDue(UUID eventId)
+            throws Exception {
+
+        long deadline = System.nanoTime()
+            + TimeUnit.SECONDS.toNanos(310);
+
+        while (System.nanoTime() < deadline) {
+
+            Instant nextRetryAt =
+                QuarkusTransaction.requiringNew().call(() -> {
+
+                    OutboxEventEntity event =
+                        OutboxEventEntity.findById(eventId);
+
+                    assertNotNull(event);
+                    assertEquals(OutboxStatus.PENDING, event.status);
+                    assertNotNull(event.nextRetryAt);
+
+                    return event.nextRetryAt;
+                });
+
+            if (!Instant.now().isBefore(nextRetryAt)) {
+
+                System.out.println(
+                    "Scheduled retry time reached"
+                );
+
+                return;
+            }
+
+            Thread.sleep(200);
+        }
+
+        fail("Scheduled retry time was not reached");
     }
 
     private void waitForConnectionRecovery()

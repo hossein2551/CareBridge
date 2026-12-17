@@ -112,9 +112,9 @@ class OutboxSchedulerRecoveryIT {
                 + expectedEvents.size()
             );
 
-            // Allow multiple scheduler executions
-            // while RabbitMQ is unavailable.
-            Thread.sleep(5000);
+            waitForPersistedRetries(
+                expectedEvents.keySet()
+            );
 
             assertPendingEvents(expectedEvents.keySet());
 
@@ -189,8 +189,20 @@ class OutboxSchedulerRecoveryIT {
                 "Audit queue: 5 events verified"
             );
 
+            assertPublishedRetryState(
+                expectedEvents.keySet()
+            );
+
             System.out.println(
                 "Database: all 5 events PUBLISHED"
+            );
+
+            System.out.println(
+                "Retry counters preserved after recovery"
+            );
+
+            System.out.println(
+                "Retry timestamps and errors cleared"
             );
 
             System.out.println(
@@ -275,6 +287,106 @@ class OutboxSchedulerRecoveryIT {
                 );
 
                 assertNull(event.publishedAt);
+
+                assertTrue(
+                    event.retryCount >= 2,
+                    "Expected repeated publication failures"
+                );
+
+                assertNotNull(event.nextRetryAt);
+                assertNotNull(event.lastError);
+
+                assertTrue(
+                    event.lastError.startsWith("TRANSIENT:")
+                );
+
+                System.out.printf(
+                    "Persisted retry: id=%s, count=%d, next=%s%n",
+                    event.id,
+                    event.retryCount,
+                    event.nextRetryAt
+                );
+            }
+        });
+    }
+
+    private void waitForPersistedRetries(
+            Set<UUID> eventIds)
+            throws InterruptedException {
+
+        long deadline = System.nanoTime()
+            + TimeUnit.SECONDS.toNanos(120);
+
+        long previousCount = -1;
+
+        while (System.nanoTime() < deadline) {
+
+            long retried = QuarkusTransaction
+                .requiringNew().call(() ->
+
+                    OutboxEventEntity.count(
+                        "id in ?1 and status = ?2 "
+                            + "and retryCount >= 2 "
+                            + "and nextRetryAt is not null "
+                            + "and lastError is not null",
+                        eventIds,
+                        OutboxStatus.PENDING
+                    )
+                );
+
+            if (retried != previousCount) {
+
+                System.out.printf(
+                    "Events with repeated persisted retries: %d/%d%n",
+                    retried,
+                    EVENT_COUNT
+                );
+
+                previousCount = retried;
+            }
+
+            if (retried == EVENT_COUNT) {
+                return;
+            }
+
+            Thread.sleep(250);
+        }
+
+        fail("Repeated retry information was not persisted");
+    }
+
+    private void assertPublishedRetryState(
+            Set<UUID> eventIds) {
+
+        QuarkusTransaction.requiringNew().run(() -> {
+
+            for (UUID id : eventIds) {
+
+                OutboxEventEntity event =
+                    OutboxEventEntity.findById(id);
+
+                assertNotNull(event);
+
+                assertEquals(
+                    OutboxStatus.PUBLISHED,
+                    event.status
+                );
+
+                assertNotNull(event.publishedAt);
+
+                assertTrue(
+                    event.retryCount >= 2,
+                    "Retry history must be preserved"
+                );
+
+                assertNull(event.nextRetryAt);
+                assertNull(event.lastError);
+
+                System.out.printf(
+                    "Recovered event: id=%s, retryCount=%d%n",
+                    event.id,
+                    event.retryCount
+                );
             }
         });
     }

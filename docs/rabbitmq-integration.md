@@ -201,15 +201,25 @@ The publication workflow is:
 6. Set the publication timestamp.
 7. Commit the database transaction.
 
-If publication fails, the transaction is rolled
-back and the event remains PENDING.
+Publication outcomes are classified before the
+database transaction completes.
+
+- Successful publication marks the event as PUBLISHED.
+- Transient failures keep the event PENDING and
+  persist retry information.
+- Permanent event failures mark the event as FAILED.
+- Interrupted or unexpected failures roll back the
+  transaction.
+
+The original event UUID is preserved across attempts.
 
 The database row remains locked during publication.
 
 The currently supported outbox event type is
 AppointmentCreated, mapped to appointment.created.
 
-Unsupported event types cause publication to fail.
+Unsupported event types are classified as permanent
+failures and stored with FAILED status.
 
 ### OutboxPublisherScheduler
 
@@ -219,8 +229,12 @@ publishing service at configurable intervals.
 Each scheduler execution processes up to the
 configured number of events.
 
-Processing stops when no eligible events remain
-or when publication fails.
+Processing stops when no eligible events remain,
+a transient failure schedules a retry, or an
+unexpected exception interrupts processing.
+
+Permanent event failures do not block subsequent
+eligible events within the configured batch size.
 
 Concurrent executions of the scheduled method are
 skipped within the same application instance.
@@ -270,13 +284,99 @@ Once the connection becomes available, pending
 events can be published without manually invoking
 the publishing service.
 
-The current implementation retries at the scheduler
-interval. It does not yet update retry counters,
-apply exponential backoff, or automatically move
-permanently failing events to a failed state.
+### Persistent retry state
 
-A permanently failing event can delay subsequent
-events in the current implementation.
+Transient publication failures update the following
+fields in PostgreSQL:
+
+- retry_count
+- next_retry_at
+- last_error
+
+The event remains PENDING until an eligible retry
+succeeds.
+
+Retry information is committed within the same
+transaction that locks and processes the event.
+
+After successful publication, the event becomes
+PUBLISHED. The publication timestamp is recorded,
+the retry counter is preserved, and the next retry
+timestamp and last error are cleared.
+
+### Exponential backoff and jitter
+
+OutboxRetryPolicy calculates retry delays using
+exponential backoff with configurable random jitter.
+
+| Failed attempt | Base delay | Delay with default jitter |
+| --- | ---: | ---: |
+| 1 | 5 s | 4-6 s |
+| 2 | 10 s | 8-12 s |
+| 3 | 20 s | 16-24 s |
+| 4 | 40 s | 32-48 s |
+| 5 | 80 s | 64-96 s |
+| 6 | 160 s | 128-192 s |
+| 7 and later | 300 s | 240-300 s |
+
+The final delay is bounded by the configured maximum.
+
+Jitter reduces the likelihood of simultaneous
+retry attempts.
+
+The scheduler selects only eligible pending events.
+Actual publication may occur later due to scheduler
+timing, batch limits, or broker availability.
+
+Transient failures have no fixed retry limit.
+Prolonged broker outages therefore do not cause
+events to be abandoned solely because of retry count.
+
+### Retry configuration
+
+| Environment variable | Default |
+| --- | ---: |
+| OUTBOX_RETRY_INITIAL_DELAY_MS | 5000 |
+| OUTBOX_RETRY_MAX_DELAY_MS | 300000 |
+| OUTBOX_RETRY_MULTIPLIER | 2.0 |
+| OUTBOX_RETRY_JITTER | 0.2 |
+
+Invalid retry configuration is rejected during
+retry policy initialization.
+
+### Failure classification
+
+| Failure category | Handling |
+| --- | --- |
+| Transient | Persist retry state and schedule another attempt |
+| Permanent | Mark the event FAILED and continue processing |
+| Interrupted | Preserve interrupt status and roll back |
+| Unexpected | Roll back and propagate the exception |
+
+IOException, TimeoutException, and RabbitMQ shutdown
+exceptions are classified as transient failures.
+
+Unsupported event types are classified as permanent
+event failures.
+
+Classification is based on the directly received
+exception, not its complete cause chain.
+
+### Permanent failure isolation
+
+Permanently failed events are stored with FAILED
+status and excluded from normal pending-event
+selection.
+
+Other eligible events can continue to be processed.
+
+FAILED records are retained for investigation.
+Administrative replay and consumer-side dead
+letter queues remain future work.
+
+Stored error descriptions contain the failure category
+and exception class rather than complete exception
+messages or event payloads.
 
 ### Delivery semantics
 
@@ -457,6 +557,15 @@ Additional outbox tests cover:
 - Event preservation during controlled broker outages.
 - Automatic publication after broker recovery.
 - Event ID, routing key, metadata, and payload validation.
+- Exponential backoff and jitter boundaries.
+- Retry configuration validation.
+- Transient and permanent failure classification.
+- Persistent retry state and transaction rollback.
+- Retry eligibility and prevention of premature retries.
+- Permanent failure isolation.
+- Preservation of event UUIDs across retries.
+- Repeated publication failures during broker outages.
+- Preservation of retry counters after recovery.
 
 Tests that share the same broker or database state
 must run sequentially.
@@ -484,30 +593,52 @@ December 17, 2026:
 
 | Test suite | Passed | Failures | Errors |
 | --- | ---: | ---: | ---: |
-| Regular backend tests | 99 | 0 | 0 |
+| Regular backend tests | 150 | 0 | 0 |
 | Messaging and outbox integration tests | 25 | 0 | 0 |
-| Total | 124 | 0 | 0 |
+| Total | 175 | 0 | 0 |
 
 The suites were executed separately.
+
+Keycloak was not running during the latest messaging
+regression tests. These results do not constitute a
+complete end-to-end authentication test.
+
+Permanent failure isolation was tested using
+database-backed tests with a mocked publisher and
+scheduler unit tests.
 
 ### Observed recovery and publication measurements
 
 | Scenario | Observed time |
 | --- | ---: |
-| Automatic connection recovery | 8.61 s |
-| Publisher recovery | 8.86 s |
-| Persistent message restart test | 5.64 s |
-| Automatic publication of 7 events | 3.26 s |
-| Automatic recovery and publication of 5 events | 9.94 s |
-| Broker, connection, and healthcheck recovery | 18.40 s |
+| Publisher recovery | 8.79 s |
+| Persistent message restart test | 7.85 s |
+| Automatic publication of 7 events | 2.54 s |
+| Automatic recovery of 5 events, standalone test | 35.31 s |
+| Automatic recovery of 5 events, regression test | 26.90 s |
+| Broker, connection, and healthcheck recovery | 20.09 s |
 
 During the automatic scheduler recovery test,
 all five synthetic events remained pending during
 the outage and were subsequently published to both
 queues without manual publication.
 
-No duplicate messages were observed during the
-bounded verification period.
+Both automatic recovery runs verified that all five
+events survived the broker outage and were published
+to both RabbitMQ queues without manual publication.
+
+The standalone recovery run recorded 15 failed
+publication attempts across five events.
+
+The regression recovery run recorded 12 failed
+publication attempts across five events.
+
+Retry counters were preserved after publication.
+Retry timestamps and stored errors were cleared.
+
+No event loss or duplicate messages were observed
+in these controlled scenarios during the bounded
+verification period.
 
 These measurements describe individual controlled
 local test runs. They are not averages, benchmarks,
@@ -538,9 +669,8 @@ portfolio demonstration.
 
 The following features are not yet implemented:
 
-- Persistent retry counters and failure tracking.
-- Automatic isolation of permanently failing events.
-- Application-level retry with exponential backoff.
+- Administrative inspection and replay of failed events.
+- Operational alerting for prolonged publication failures.
 - Independent notification and audit services.
 - Consumer-side idempotency and deduplication.
 - Dead letter queues.

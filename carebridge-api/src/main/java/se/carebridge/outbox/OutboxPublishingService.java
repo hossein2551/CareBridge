@@ -1,7 +1,6 @@
 package se.carebridge.outbox;
 
 import java.io.IOException;
-import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.TimeoutException;
 
@@ -25,11 +24,17 @@ public class OutboxPublishingService {
     @Inject
     RabbitMqPublisher publisher;
 
+    @Inject
+    OutboxFailureClassifier failureClassifier;
+
+    @Inject
+    OutboxEventStateService stateService;
+
     @Transactional(
         value = Transactional.TxType.REQUIRES_NEW,
         rollbackOn = Exception.class
     )
-    public boolean publishNextEvent()
+    public OutboxPublishResult publishNextEventWithRetry()
             throws IOException, TimeoutException,
                    InterruptedException {
 
@@ -37,16 +42,15 @@ public class OutboxPublishingService {
             repository.findPendingEventsForUpdate(1);
 
         if (events.isEmpty()) {
-            return false;
+            return OutboxPublishResult.NO_EVENT;
         }
 
         OutboxEventEntity event = events.get(0);
 
-        String routingKey = resolveRoutingKey(
-            event.eventType
-        );
-
         try {
+
+            String routingKey =
+                resolveRoutingKey(event.eventType);
 
             publisher.publish(
                 event.id,
@@ -55,16 +59,67 @@ public class OutboxPublishingService {
                 event.payload
             );
 
-        } catch (InterruptedException e) {
+        } catch (Exception failure) {
 
-            Thread.currentThread().interrupt();
-            throw e;
+            OutboxFailureType failureType =
+                failureClassifier.classify(failure);
+
+            switch (failureType) {
+
+                case TRANSIENT -> {
+
+                    stateService.scheduleRetry(
+                        event,
+                        failure
+                    );
+
+                    LOG.warnf(
+                        "Outbox retry scheduled: id=%s, "
+                            + "retryCount=%d, nextRetryAt=%s, "
+                            + "failureType=%s",
+                        event.id,
+                        event.retryCount,
+                        event.nextRetryAt,
+                        failure.getClass().getSimpleName()
+                    );
+
+                    return OutboxPublishResult.RETRY_SCHEDULED;
+                }
+
+                case PERMANENT -> {
+
+                    stateService.markFailed(
+                        event,
+                        (PermanentOutboxException) failure
+                    );
+
+                    LOG.errorf(
+                        "Outbox event permanently failed: id=%s",
+                        event.id
+                    );
+
+                    return OutboxPublishResult.PERMANENT_FAILURE;
+                }
+
+                case INTERRUPTED -> {
+
+                    Thread.currentThread().interrupt();
+
+                    throw (InterruptedException) failure;
+                }
+
+                case UNEXPECTED -> {
+
+                    throw failure;
+                }
+            }
+
+            throw new IllegalStateException(
+                "Unhandled outbox failure type"
+            );
         }
 
-        event.status = OutboxStatus.PUBLISHED;
-        event.publishedAt = Instant.now();
-        event.nextRetryAt = null;
-        event.lastError = null;
+        stateService.markPublished(event);
 
         LOG.debugf(
             "Event confirmed by RabbitMQ: id=%s, type=%s",
@@ -72,19 +127,18 @@ public class OutboxPublishingService {
             event.eventType
         );
 
-        return true;
+        return OutboxPublishResult.PUBLISHED;
     }
 
     private String resolveRoutingKey(String eventType) {
 
-        return switch (eventType) {
+        if ("AppointmentCreated".equals(eventType)) {
+            return "appointment.created";
+        }
 
-            case "AppointmentCreated" ->
-                "appointment.created";
-
-            default -> throw new IllegalArgumentException(
-                "Unsupported event type: " + eventType
-            );
-        };
+        throw new PermanentOutboxException(
+            "Unsupported outbox event type"
+        );
     }
+
 }
