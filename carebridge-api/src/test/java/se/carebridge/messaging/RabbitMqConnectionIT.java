@@ -23,7 +23,7 @@ class RabbitMqConnectionIT {
             new RabbitMqConnectionFactory();
 
         factory.host = "127.0.0.1";
-        factory.port = 5672;
+        factory.port = 5673;
         factory.username = System.getenv()
             .getOrDefault("RABBITMQ_USER", "carebridge");
 
@@ -107,7 +107,7 @@ class RabbitMqConnectionIT {
             new RabbitMqConnectionFactory();
 
         factory.host = "127.0.0.1";
-        factory.port = 5672;
+        factory.port = 5673;
         factory.username = System.getenv()
             .getOrDefault("RABBITMQ_USER", "carebridge");
 
