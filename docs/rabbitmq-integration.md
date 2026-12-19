@@ -6,14 +6,18 @@ CareBridge is being extended from a modular healthcare
 application into an event-driven distributed system.
 
 The messaging infrastructure uses RabbitMQ to support
-asynchronous communication between the backend and
-future independent services.
+asynchronous communication between the core API and
+independent consumer services.
 
-The current implementation focuses on reliable event
+The current implementation includes reliable event
 storage, automatic outbox publication, concurrent
-event processing, message routing, connection
-management, publisher confirmations, and automatic
-recovery after temporary broker outages.
+event selection, message routing, publisher confirms,
+idempotent notification persistence, and automatic
+publisher and consumer recovery after temporary failures.
+
+The Notification Service is implemented as an independent
+Quarkus application with its own PostgreSQL database.
+The Audit Service remains planned development work.
 
 ## Architecture
 
@@ -32,8 +36,17 @@ Outbox Publisher Scheduler
 RabbitMQ: carebridge.events
        |
        +--> carebridge.notification
+       |           |
+       |           v
+       |    Notification Service
+       |           |
+       |           v
+       |    Notification PostgreSQL Database
        |
        +--> carebridge.audit
+                   |
+                   v
+            Audit Service (planned)
 ```
 
 Appointment creation and outbox event storage are
@@ -46,8 +59,11 @@ Each event is processed in a separate database
 transaction and marked as PUBLISHED after successful
 broker confirmation.
 
-Independent notification and audit consumer services
-are planned for later development phases.
+The independent Notification Service consumes
+AppointmentCreated events and stores simulated
+notification records.
+
+The Audit Service is planned but not yet implemented.
 
 ## Technologies
 
@@ -391,10 +407,153 @@ transaction fails before committing, the event
 may be published again during a later execution.
 
 The event UUID is preserved across publication
-attempts to support future consumer-side
-deduplication.
+attempts and is used by the Notification Service
+for consumer-side deduplication.
 
 Exactly-once delivery is not guaranteed.
+
+## Independent Notification Service
+
+The Notification Service runs separately from the
+core API on localhost:8081 by default.
+
+It consumes messages from carebridge.notification
+using manual acknowledgements.
+
+The service uses its own PostgreSQL development
+and test databases and a separate database role.
+
+### Event contract
+
+| Property | Expected value |
+| --- | --- |
+| Exchange | carebridge.events |
+| Queue | carebridge.notification |
+| Routing key | appointment.created |
+| Message type | AppointmentCreated |
+| Message ID | Event UUID |
+| Content type | application/json |
+| Content encoding | UTF-8 |
+
+The consumer validates message metadata and the
+JSON payload before database processing.
+
+The supported payload contains appointmentId,
+healthcareUnitId, appointmentTime, and status.
+
+No real patient data or contact information should
+be included in development events.
+
+### Consumer processing workflow
+
+```text
+RabbitMQ delivery
+       |
+       v
+Metadata and payload validation
+       |
+       v
+Transactional notification processing
+       |
+       v
+Database commit
+       |
+       v
+Manual RabbitMQ ACK
+```
+
+The database transaction must complete successfully
+before the message is acknowledged.
+
+### Consumer-side idempotency
+
+The notifications table contains a unique constraint
+on event_id.
+
+The processing service uses PostgreSQL
+INSERT ON CONFLICT DO NOTHING.
+
+An existing notification is compared with the
+incoming event.
+
+Identical repeated events are treated as duplicates.
+Conflicting payloads using the same event UUID are
+treated as permanent failures.
+
+Concurrent duplicate processing is covered by
+automated database-backed tests.
+
+This provides idempotent notification persistence,
+not exactly-once message delivery.
+
+### Consumer failure recovery
+
+Temporary processing failures pause consumption.
+
+The consumer closes its delivery channel and waits
+before attempting recovery. Unacknowledged messages
+can be requeued by RabbitMQ when the channel closes.
+
+The consumer maintenance scheduler checks connection
+health, channel cleanup, and retry eligibility.
+
+Recovery attempts use exponential backoff and jitter.
+
+| Environment variable | Default |
+| --- | --- |
+| NOTIFICATION_CONSUMER_ENABLED | false |
+| NOTIFICATION_SCHEDULER_ENABLED | true |
+| NOTIFICATION_SCHEDULER_INTERVAL | 1s |
+| NOTIFICATION_RETRY_INITIAL_DELAY_MS | 5000 |
+| NOTIFICATION_RETRY_MAX_DELAY_MS | 300000 |
+| NOTIFICATION_RETRY_MULTIPLIER | 2.0 |
+| NOTIFICATION_RETRY_JITTER | 0.2 |
+
+Unlike the outbox publisher, consumer retry scheduling
+state is currently maintained in memory.
+
+Permanent failures pause consumption and require
+intervention. Dead-letter queues and administrative
+replay are not yet implemented.
+
+### Recovery after commit and before acknowledgement
+
+A database transaction and RabbitMQ acknowledgement
+are separate operations.
+
+If the notification transaction commits but the
+broker connection fails before acknowledgement,
+the event may be delivered again.
+
+The commit-before-ACK integration test observed
+two processing attempts for one published event
+and exactly one persisted notification record.
+
+The existing notification ID and processing timestamp
+remained unchanged after duplicate processing.
+
+### Database isolation
+
+| Service | Development database | Test database |
+| --- | --- | --- |
+| Core API | carebridge_db | carebridge_test_db |
+| Notification Service | carebridge_notification_db | carebridge_notification_test_db |
+
+The notification service uses the database role
+carebridge_notification_user.
+
+The core API uses carebridge_user.
+
+Local database access tests verified that each role
+could connect to its own two databases but not the
+other service's databases.
+
+Development and test databases within each service
+currently share the same database role.
+
+See the [Notification Service README](../carebridge-notification-service/README.md)
+for configuration, startup instructions, test results,
+and implementation-specific limitations.
 
 ## Local Development
 
@@ -492,9 +651,14 @@ Compose project name.
 The test environment is disposable and must not
 contain valuable data.
 
-Some integration tests use the development broker
-on port 5672. Tests that stop or restart RabbitMQ
-use the isolated broker on port 5673.
+The core messaging and outbox integration tests and
+notification messaging integration tests use the
+isolated broker on port 5673.
+
+The main development broker remains on port 5672.
+
+Recovery tests that stop or restart RabbitMQ must
+only target the isolated test broker.
 
 ## Automated Testing
 
@@ -509,8 +673,8 @@ disabled in the regular Quarkus test profile.
 
 Before running integration tests:
 
-- Start the development RabbitMQ broker on port 5672.
 - Start the isolated RabbitMQ broker on port 5673.
+- Keep the development broker separate from test operations.
 - Configure the PostgreSQL test database.
 - Configure the PostgreSQL and RabbitMQ credentials.
 - Ensure the isolated queues and outbox test table
@@ -589,15 +753,28 @@ must run sequentially.
 ### Regression test results
 
 Latest local regression results recorded on
-December 17, 2026:
+December 19, 2026:
 
-| Test suite | Passed | Failures | Errors |
-| --- | ---: | ---: | ---: |
-| Regular backend tests | 150 | 0 | 0 |
-| Messaging and outbox integration tests | 25 | 0 | 0 |
-| Total | 175 | 0 | 0 |
+| Test suite | Passed | Failures | Errors | Skipped |
+| --- | ---: | ---: | ---: | ---: |
+| Core API regular tests | 150 | 0 | 0 | 0 |
+| Core API messaging and outbox integration tests | 25 | 0 | 0 | 0 |
+| Core API packaged application integration test | 1 | 0 | 0 | 0 |
+| Notification Service regular tests | 168 | 0 | 0 | 0 |
+| Notification Service integration tests | 27 | 0 | 0 | 0 |
+| Total | 371 | 0 | 0 | 0 |
 
-The suites were executed separately.
+The suites were executed separately across
+74 test classes.
+
+The packaged application integration test passed,
+although the application process reported a non-zero
+exit status during termination.
+
+A scheduler warning was also observed near shutdown
+during core integration testing.
+
+The causes of these observations remain unconfirmed.
 
 Keycloak was not running during the latest messaging
 regression tests. These results do not constitute a
@@ -608,6 +785,10 @@ database-backed tests with a mocked publisher and
 scheduler unit tests.
 
 ### Observed recovery and publication measurements
+
+The following publisher measurements were recorded
+during controlled local tests on December 17, 2026.
+They are retained as historical test observations.
 
 | Scenario | Observed time |
 | --- | ---: |
@@ -648,6 +829,37 @@ The outbox-to-broker integration tests use synthetic
 outbox records. A complete REST appointment creation
 to RabbitMQ integration test remains future work.
 
+### Notification Service integration tests
+
+The notification regression included 168 regular
+tests and 27 integration tests.
+
+The integration tests covered connection management,
+message consumption, duplicate processing, controlled
+database failures, broker outages, automatic scheduler
+recovery, and recovery after commit but before ACK.
+
+The following measurements were recorded during
+controlled local tests on December 19, 2026.
+
+| Scenario | Observed recovery time |
+| --- | ---: |
+| Controlled database write failure | 1.091 s |
+| Broker outage with a pending message | 17.232 s |
+| Broker outage while consumer was active | 14.589 s |
+| Recovery using the actual Quarkus scheduler | 10.987 s |
+| Broker failure after database commit and before ACK | 11.427 s |
+
+The database failure scenario used a controlled
+INSERT failure rather than a complete PostgreSQL outage.
+
+Several tests invoked the scheduler maintenance
+method directly. A separate integration test used
+the actual Quarkus scheduler.
+
+These results describe individual controlled tests,
+not production performance or availability guarantees.
+
 ## Stop the Test Environment
 
 From the repository root:
@@ -671,8 +883,10 @@ The following features are not yet implemented:
 
 - Administrative inspection and replay of failed events.
 - Operational alerting for prolonged publication failures.
-- Independent notification and audit services.
-- Consumer-side idempotency and deduplication.
+- Independent Audit Service.
+- External notification delivery through email or SMS.
+- Complete authenticated REST-to-consumer end-to-end testing.
+- Persistent consumer retry scheduling state.
 - Dead letter queues.
 - Distributed monitoring and tracing.
 - Production-grade TLS and secret management.
@@ -691,6 +905,19 @@ broker restarts, not permanent disk failures.
 The current connection manager handles explicit
 application-initiated closure, but not every possible
 permanent connection failure.
+
+The notification consumer currently pauses consumption
+after permanent event failures.
+
+The recovery tests do not establish the absence of
+channel resource leaks under every possible failure
+condition.
+
+Local messaging uses shared RabbitMQ credentials
+without TLS.
+
+Idempotent notification persistence is implemented,
+but exactly-once message delivery is not guaranteed.
 
 CareBridge must not be used to store or process
 real patient information.

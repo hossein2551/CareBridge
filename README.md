@@ -27,6 +27,10 @@ CareBridge is a portfolio project exploring how a healthcare administration plat
 - **Retry mechanism:** Configurable exponential backoff and jitter reduce repeated publication attempts during temporary failures.
 - **Persistent failure tracking:** Retry counters, retry timestamps, and error categories are stored in PostgreSQL.
 - **Permanent failure isolation:** Unsupported events are marked as FAILED without blocking subsequent eligible events.
+- **Independent Notification Service:** A separate Quarkus service consumes appointment events through RabbitMQ and uses its own PostgreSQL database.
+- **Idempotent event processing:** Unique event identifiers and transactional persistence prevent duplicate notification records.
+- **Consumer recovery:** Automatic recovery from temporary messaging and database processing failures using exponential backoff and jitter.
+- **Reliable acknowledgement:** Messages are acknowledged only after successful transactional processing.
 
 ## Tech stack
 
@@ -46,8 +50,14 @@ CareBridge is a portfolio project exploring how a healthcare administration plat
 
 ```text
 CareBridge/
-├── carebridge-api/       # Quarkus backend, database migrations and tests
-├── carebridge-web/       # Vue frontend
+├── carebridge-api/                   # Core REST API and outbox publisher
+├── carebridge-web/                   # Vue frontend
+├── carebridge-notification-service/  # Independent event consumer
+├── infrastructure/                   # RabbitMQ configuration
+├── docs/                             # Technical documentation
+├── docker-compose.yml                # Local RabbitMQ infrastructure
+├── docker-compose.recovery-test.yml  # Isolated recovery test broker
+├── .env.example                      # Environment configuration example
 ├── .gitignore
 └── README.md
 ```
@@ -108,8 +118,17 @@ Outbox Publisher Scheduler
 RabbitMQ Topic Exchange
         |
         +----> Notification Queue
+        |             |
+        |             v
+        |      Notification Service (8081)
+        |             |
+        |             v
+        |      Separate PostgreSQL Database
         |
         +----> Audit Queue
+                      |
+                      v
+               Audit Service (planned)
 ```
 
 Events are marked as PUBLISHED only after successful
@@ -182,10 +201,36 @@ approach. Duplicate delivery remains possible if the
 broker confirms publication but the database transaction
 fails before committing.
 
-Independent consumer services, consumer-side
-deduplication, dead-letter queues, and administrative
-replay of failed events are planned for later
-development phases.
+### Independent Notification Service
+
+The Notification Service consumes AppointmentCreated
+events from RabbitMQ and persists simulated notification
+records in its own PostgreSQL database.
+
+The service demonstrates:
+
+- Independent application lifecycle and database ownership.
+- Validation of event metadata and JSON payloads.
+- Idempotent persistence using unique event identifiers.
+- Concurrent duplicate detection.
+- Manual acknowledgement after successful database processing.
+- Automatic consumer recovery using exponential backoff and jitter.
+- Recovery after database commit but before broker acknowledgement.
+
+The notification consumer does not directly access the
+patient or appointment tables owned by the core API.
+
+The implementation does not send real emails or SMS messages.
+
+Consumer-side deduplication is implemented for the supported
+notification event contract. Exactly-once message delivery
+is not guaranteed.
+
+The Audit Service, dead-letter queues, and administrative
+replay remain planned development work.
+
+See the [Notification Service documentation](carebridge-notification-service/README.md)
+for configuration, event contracts, recovery tests, and limitations.
 
 For architecture details, installation instructions,
 integration tests, and current limitations, see the
@@ -305,6 +350,20 @@ npm run dev
 
 Open `http://localhost:5173` and sign in with a development Keycloak account.
 
+### 6. Start the Notification Service
+
+The Notification Service requires its own PostgreSQL
+development and test databases, database role, and
+RabbitMQ credentials.
+
+It runs on localhost:8081 by default.
+
+Follow the [Notification Service setup instructions](carebridge-notification-service/README.md)
+to configure and start the independent consumer.
+
+The consumer is disabled by default and must be
+explicitly enabled for local event processing.
+
 ## Example REST endpoints
 
 | Method | Endpoint | Purpose |
@@ -334,17 +393,31 @@ Run the backend test suite from `carebridge-api` after configuring the test data
 mvn test
 ```
 
-### Backend regression test results
+### Regression test results
 
-The latest regression testing completed successfully:
+The latest regression testing was completed on
+December 19, 2026.
 
-| Test suite | Passed | Failed |
-| --- | ---: | ---: |
-| Regular backend tests | 150 | 0 |
-| Messaging and outbox integration tests | 25 | 0 |
-| Total | 175 | 0 |
+| Test suite | Passed | Failed | Errors | Skipped |
+| --- | ---: | ---: | ---: | ---: |
+| Core API regular tests | 150 | 0 | 0 | 0 |
+| Core API messaging and outbox integration tests | 25 | 0 | 0 | 0 |
+| Core API packaged application integration test | 1 | 0 | 0 | 0 |
+| Notification Service regular tests | 168 | 0 | 0 | 0 |
+| Notification Service integration tests | 27 | 0 | 0 | 0 |
+| **Total** | **371** | **0** | **0** | **0** |
 
-The two suites were executed separately.
+The test suites were executed separately across
+74 test classes.
+
+The packaged application integration test passed,
+although the application process reported a non-zero
+exit status during termination. The cause has not
+been established.
+
+A scheduler warning was also observed near shutdown
+during core integration testing. All test assertions
+passed, but the cause of the warning remains unconfirmed.
 
 The automated test suites cover concurrent event
 selection, transaction rollback, message routing,
@@ -363,6 +436,33 @@ profiles enable them when required.
 See the [RabbitMQ integration documentation](docs/rabbitmq-integration.md)
 for integration test commands and environment setup.
 
+### Notification Service recovery tests
+
+The following measurements were recorded during
+controlled local integration testing on December 19, 2026.
+
+| Scenario | Observed recovery time |
+| --- | ---: |
+| Controlled database write failure | 1.091 seconds |
+| Broker outage with a pending message | 17.232 seconds |
+| Broker outage while consumer was active | 14.589 seconds |
+| Recovery using the actual Quarkus scheduler | 10.987 seconds |
+| Broker failure after database commit and before ACK | 11.427 seconds |
+
+The commit-before-ACK test observed two processing
+attempts for one published event and exactly one
+persisted notification record.
+
+The database failure test simulated an INSERT failure,
+not a complete PostgreSQL server outage.
+
+Several tests invoked the scheduler maintenance method
+directly. A separate test verified recovery using the
+actual Quarkus scheduler.
+
+These are individual local test observations,
+not production performance benchmarks.
+
 ### Frontend build
 
 Run the frontend production build from `carebridge-web`:
@@ -378,11 +478,30 @@ The backend tests use a separate PostgreSQL test database (`carebridge_test_db`)
 CareBridge is intended as a learning and portfolio project. It does not provide electronic health record functionality, clinical decision support, full audit logging, production deployment automation, or a completed privacy/compliance assessment. Appointment status and date/time handling are simplified compared with a production scheduling system. Real-world deployments would require additional work on security, privacy, auditability, accessibility, resilience, and operations.
 
 The messaging implementation has been verified using
-synthetic events and controlled broker outages.
-Exactly-once delivery, consumer-side deduplication,
-dead-letter queues, administrative replay of failed
-events, and production-grade monitoring are not
-yet implemented.
+synthetic events and controlled failure scenarios.
+
+Idempotent notification persistence is implemented,
+but exactly-once message delivery is not guaranteed.
+
+The following limitations remain:
+
+- Notifications are simulated database records.
+- The independent Audit Service is not yet implemented.
+- Dead-letter queues and administrative replay are not implemented.
+- Permanent consumer failures currently pause consumption.
+- Consumer retry scheduling state is maintained in memory.
+- A complete authenticated REST-to-consumer end-to-end test
+  has not yet been completed.
+- Local messaging uses shared broker credentials without TLS.
+- Production-grade monitoring and deployment automation
+  are not complete.
+- Development and test databases use the same role within
+  each service, although the databases themselves are separate.
+- Recovery tests do not establish the absence of resource
+  leaks under every possible failure condition.
+
+See the [Notification Service documentation](carebridge-notification-service/README.md)
+for additional implementation-specific limitations.
 
 The latest messaging regression tests were executed
 without a running Keycloak server. They do not
