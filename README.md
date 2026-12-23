@@ -685,3 +685,13 @@ Appointment booking and management with patient search, filtering, pagination, a
 Healthcare unit directory with search and patient relationships.
 
 ![CareBridge Healthcare Units](docs/screenshots/healthcare-units.png)
+
+## Monitoring Dashboard
+
+![CareBridge Grafana Dashboard](docs/screenshots/monitoring.png)
+
+The Grafana dashboard provides centralized monitoring of all three backend services using Prometheus and Micrometer.
+
+The screenshot shows all services running during controlled local demonstration traffic, including HTTP request rates, response times, server errors, CPU usage, JVM memory, database connections and JVM threads.
+
+These observations demonstrate local monitoring capabilities, not production performance benchmarks.
