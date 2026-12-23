@@ -178,6 +178,6 @@ jobs:
         with:
           name: ${{ matrix.service }}-test-reports
           path: |
-          ${{ matrix.service }}/target/surefire-reports/
-          ${{ matrix.service }}/target/failsafe-reports/
+            ${{ matrix.service }}/target/surefire-reports/
+            ${{ matrix.service }}/target/failsafe-reports/
           if-no-files-found: ignore
