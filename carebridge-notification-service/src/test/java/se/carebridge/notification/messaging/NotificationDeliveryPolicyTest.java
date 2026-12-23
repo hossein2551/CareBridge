@@ -33,7 +33,7 @@ class NotificationDeliveryPolicyTest {
     void shouldPauseAfterPermanentFailure() {
 
         assertEquals(
-            PAUSE_FOR_PERMANENT_FAILURE,
+            DEAD_LETTER_PERMANENT_FAILURE,
             policy.decide(PERMANENT_FAILURE)
         );
     }

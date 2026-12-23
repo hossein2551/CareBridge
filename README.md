@@ -695,3 +695,45 @@ The Grafana dashboard provides centralized monitoring of all three backend servi
 The screenshot shows all services running during controlled local demonstration traffic, including HTTP request rates, response times, server errors, CPU usage, JVM memory, database connections and JVM threads.
 
 These observations demonstrate local monitoring capabilities, not production performance benchmarks.
+
+## Dead-letter queues and administrative replay
+
+Permanent message-processing failures are rejected without requeueing.
+RabbitMQ routes rejected messages to service-specific dead-letter queues:
+
+- `carebridge.notification.dlq`
+- `carebridge.audit.dlq`
+
+Consumers remain operational after rejecting permanently invalid messages.
+Transient failures continue to use the existing retry mechanism.
+
+Administrative replay endpoints:
+
+- `POST /api/admin/dead-letters/notification/replay`
+- `POST /api/admin/dead-letters/audit/replay`
+
+Both endpoints require the ADMIN role and replay one message per request.
+
+Replay preserves the message ID, payload and original routing key.
+Service-specific replay exchanges prevent unintended delivery to other services.
+
+The dead-letter message is acknowledged only after successful publisher
+confirmation and routing.
+
+HTTP responses:
+
+- 200: Message replayed.
+- 204: Dead-letter queue is empty.
+- 400: Unsupported service.
+- 401: Authentication required.
+- 403: Insufficient permissions.
+- 503: Replay unavailable.
+
+Verification includes RabbitMQ integration tests, consumer regression tests,
+simulated publishing failures and HTTP authorization tests.
+
+Limitations: Classic RabbitMQ queues do not guarantee lossless dead-letter
+transfer under every broker failure. Replay follows at-least-once delivery
+semantics and may produce duplicates during interrupted acknowledgements.
+Replaying an unchanged invalid message may return it to the dead-letter queue.
+HTTP authorization tests use simulated identities rather than live Keycloak tokens.

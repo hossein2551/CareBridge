@@ -228,33 +228,31 @@ class AuditConsumerDeliveryTest {
     }
 
     @Test
-    void shouldPauseWithoutAckForPermanentFailure()
+    void shouldRejectPermanentFailureAndContinue()
             throws Exception {
 
-        respondWith(
-            AuditMessageHandler.Outcome.PERMANENT_FAILURE
+        when(handler.handle(
+            "appointment.created", properties, body
+        )).thenReturn(
+            AuditMessageHandler.Outcome.PERMANENT_FAILURE,
+            AuditMessageHandler.Outcome.CREATED
         );
 
         deliver();
 
-        verifyNoAcknowledgement();
+        verify(channel).basicReject(42L, false);
+        verify(channel, never()).basicAck(anyLong(), anyBoolean());
 
-        assertTrue(consumer.isPaused());
-
-        assertFalse(consumer.isRunning());
-
-        assertEquals(
-            AuditConsumerState.PERMANENT_FAILURE,
-            consumer.getState()
-        );
-
+        assertTrue(consumer.isRunning());
+        assertFalse(consumer.isPaused());
         assertEquals(0, consumer.getRetryAttempts());
 
-        verify(channel, timeout(5000)).abort();
+        deliver();
 
-        System.out.println(
-            "Permanent failure without ACK: VERIFIED"
-        );
+        verify(channel).basicAck(42L, false);
+        verify(channel, never()).abort();
+
+        assertTrue(consumer.isRunning());
     }
 
     @Test

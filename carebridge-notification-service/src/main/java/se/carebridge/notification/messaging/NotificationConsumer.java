@@ -194,11 +194,19 @@ public class NotificationConsumer {
                     );
                 }
 
-                case PAUSE_FOR_PERMANENT_FAILURE ->
-                    pause(
-                        "Permanent notification failure",
-                        NotificationConsumerState.PERMANENT_FAILURE
+                case DEAD_LETTER_PERMANENT_FAILURE -> {
+
+                    source.basicReject(
+                        delivery.getEnvelope().getDeliveryTag(),
+                        false
                     );
+
+                    retryTracker().reset();
+
+                    LOG.warn(
+                        "Permanent notification failure rejected for dead-letter routing"
+                    );
+                }
 
                 case PAUSE_FOR_RETRY ->
                     pause(

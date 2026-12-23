@@ -181,7 +181,7 @@ class AuditConsumerStateTest {
     }
 
     @Test
-    void shouldEnterPermanentFailureState()
+    void shouldRemainRunningAfterDeadLetterRejection()
             throws Exception {
 
         startConsumer();
@@ -197,12 +197,14 @@ class AuditConsumerStateTest {
         deliver();
 
         assertEquals(
-            AuditConsumerState.PERMANENT_FAILURE,
+            AuditConsumerState.RUNNING,
             consumer.getState()
         );
 
-        assertFalse(consumer.isRunning());
+        assertTrue(consumer.isRunning());
+        assertFalse(consumer.isPaused());
 
+        verify(channel).basicReject(42L, false);
         verify(channel, never()).basicAck(anyLong(), anyBoolean());
     }
 

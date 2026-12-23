@@ -196,11 +196,19 @@ public class AuditConsumer {
                     );
                 }
 
-                case PAUSE_FOR_PERMANENT_FAILURE ->
-                    pause(
-                        "Permanent audit failure",
-                        AuditConsumerState.PERMANENT_FAILURE
+                case DEAD_LETTER_PERMANENT_FAILURE -> {
+
+                    source.basicReject(
+                        delivery.getEnvelope().getDeliveryTag(),
+                        false
                     );
+
+                    retryTracker().reset();
+
+                    LOG.warn(
+                        "Permanent audit failure rejected for dead-letter routing"
+                    );
+                }
 
                 case PAUSE_FOR_RETRY ->
                     pause(

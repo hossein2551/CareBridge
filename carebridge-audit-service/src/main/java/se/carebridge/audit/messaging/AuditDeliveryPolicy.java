@@ -9,7 +9,7 @@ public class AuditDeliveryPolicy {
 
         ACKNOWLEDGE,
 
-        PAUSE_FOR_PERMANENT_FAILURE,
+        DEAD_LETTER_PERMANENT_FAILURE,
 
         PAUSE_FOR_RETRY
     }
@@ -30,7 +30,7 @@ public class AuditDeliveryPolicy {
                 Action.ACKNOWLEDGE;
 
             case PERMANENT_FAILURE ->
-                Action.PAUSE_FOR_PERMANENT_FAILURE;
+                Action.DEAD_LETTER_PERMANENT_FAILURE;
 
             case RETRY_REQUIRED ->
                 Action.PAUSE_FOR_RETRY;

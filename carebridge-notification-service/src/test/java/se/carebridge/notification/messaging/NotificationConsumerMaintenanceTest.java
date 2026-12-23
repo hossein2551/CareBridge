@@ -268,7 +268,7 @@ class NotificationConsumerMaintenanceTest {
     }
 
     @Test
-    void shouldNotRecoverAfterPermanentFailure()
+    void shouldRemainRunningAfterPermanentFailure()
             throws Exception {
 
         consumer.maintain();
@@ -279,13 +279,16 @@ class NotificationConsumerMaintenanceTest {
         );
 
         consumer.maintain();
-        consumer.maintain();
 
         assertEquals(
-            NotificationConsumerState.PERMANENT_FAILURE,
+            NotificationConsumerState.RUNNING,
             consumer.getState()
         );
 
+        assertTrue(consumer.isRunning());
+        assertFalse(consumer.isPaused());
+
+        verify(firstChannel).basicReject(42L, false);
         verify(connection, times(1)).createChannel();
     }
 

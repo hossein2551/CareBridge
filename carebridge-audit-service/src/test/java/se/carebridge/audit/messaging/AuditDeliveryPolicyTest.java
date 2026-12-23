@@ -42,7 +42,7 @@ class AuditDeliveryPolicyTest {
 
         assertEquals(
             AuditDeliveryPolicy.Action
-                .PAUSE_FOR_PERMANENT_FAILURE,
+                .DEAD_LETTER_PERMANENT_FAILURE,
             policy.decide(
                 AuditMessageHandler.Outcome
                     .PERMANENT_FAILURE

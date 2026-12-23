@@ -193,21 +193,31 @@ class NotificationConsumerDeliveryTest {
     }
 
     @Test
-    void shouldPauseAfterPermanentFailure()
+    void shouldRejectPermanentFailureAndContinue()
             throws Exception {
 
         when(handler.handle(
             "appointment.created", properties, body
-        )).thenReturn(PERMANENT_FAILURE);
+        )).thenReturn(
+            NotificationMessageHandler.Outcome.PERMANENT_FAILURE,
+            NotificationMessageHandler.Outcome.CREATED
+        );
 
         deliver();
 
-        verifyNoAcknowledgement();
+        verify(channel).basicReject(42L, false);
+        verify(channel, never()).basicAck(anyLong(), anyBoolean());
 
-        verify(channel, timeout(5000).times(1)).abort();
+        assertTrue(consumer.isRunning());
+        assertFalse(consumer.isPaused());
+        assertEquals(0, consumer.getRetryAttempts());
 
-        assertTrue(consumer.isPaused());
-        assertFalse(consumer.isRunning());
+        deliver();
+
+        verify(channel).basicAck(42L, false);
+        verify(channel, never()).abort();
+
+        assertTrue(consumer.isRunning());
     }
 
     @Test

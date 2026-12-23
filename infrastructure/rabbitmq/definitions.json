@@ -1,56 +1,177 @@
 {
-  "vhosts": [
-    {
-      "name": "/"
-    }
-  ],
-  "exchanges": [
-    {
-      "name": "carebridge.events",
-      "vhost": "/",
-      "type": "topic",
-      "durable": true,
-      "auto_delete": false,
-      "internal": false,
-      "arguments": {}
-    }
-  ],
-  "queues": [
-    {
-      "name": "carebridge.notification",
-      "vhost": "/",
-      "durable": true,
-      "auto_delete": false,
-      "arguments": {
-        "x-queue-type": "classic"
-      }
-    },
-    {
-      "name": "carebridge.audit",
-      "vhost": "/",
-      "durable": true,
-      "auto_delete": false,
-      "arguments": {
-        "x-queue-type": "classic"
-      }
-    }
-  ],
-  "bindings": [
-    {
-      "source": "carebridge.events",
-      "vhost": "/",
-      "destination": "carebridge.notification",
-      "destination_type": "queue",
-      "routing_key": "appointment.created",
-      "arguments": {}
-    },
-    {
-      "source": "carebridge.events",
-      "vhost": "/",
-      "destination": "carebridge.audit",
-      "destination_type": "queue",
-      "routing_key": "appointment.#",
-      "arguments": {}
-    }
-  ]
+    "vhosts":  [
+                   {
+                       "name":  "/"
+                   }
+               ],
+    "exchanges":  [
+                      {
+                          "name":  "carebridge.events",
+                          "vhost":  "/",
+                          "type":  "topic",
+                          "durable":  true,
+                          "auto_delete":  false,
+                          "internal":  false,
+                          "arguments":  {
+
+                                        }
+                      },
+                      {
+                          "name":  "carebridge.dead-letter",
+                          "vhost":  "/",
+                          "type":  "direct",
+                          "durable":  true,
+                          "auto_delete":  false,
+                          "internal":  false,
+                          "arguments":  {
+
+                                        }
+                      },
+                      {
+                          "name":  "carebridge.replay.notification",
+                          "vhost":  "/",
+                          "type":  "topic",
+                          "durable":  true,
+                          "auto_delete":  false,
+                          "internal":  false,
+                          "arguments":  {
+
+                                        }
+                      },
+                      {
+                          "name":  "carebridge.replay.audit",
+                          "vhost":  "/",
+                          "type":  "topic",
+                          "durable":  true,
+                          "auto_delete":  false,
+                          "internal":  false,
+                          "arguments":  {
+
+                                        }
+                      }
+                  ],
+    "queues":  [
+                   {
+                       "name":  "carebridge.notification",
+                       "vhost":  "/",
+                       "durable":  true,
+                       "auto_delete":  false,
+                       "arguments":  {
+                                         "x-queue-type":  "classic"
+                                     }
+                   },
+                   {
+                       "name":  "carebridge.audit",
+                       "vhost":  "/",
+                       "durable":  true,
+                       "auto_delete":  false,
+                       "arguments":  {
+                                         "x-queue-type":  "classic"
+                                     }
+                   },
+                   {
+                       "name":  "carebridge.notification.dlq",
+                       "vhost":  "/",
+                       "durable":  true,
+                       "auto_delete":  false,
+                       "arguments":  {
+                                         "x-queue-type":  "classic"
+                                     }
+                   },
+                   {
+                       "name":  "carebridge.audit.dlq",
+                       "vhost":  "/",
+                       "durable":  true,
+                       "auto_delete":  false,
+                       "arguments":  {
+                                         "x-queue-type":  "classic"
+                                     }
+                   }
+               ],
+    "bindings":  [
+                     {
+                         "source":  "carebridge.events",
+                         "vhost":  "/",
+                         "destination":  "carebridge.notification",
+                         "destination_type":  "queue",
+                         "routing_key":  "appointment.created",
+                         "arguments":  {
+
+                                       }
+                     },
+                     {
+                         "source":  "carebridge.events",
+                         "vhost":  "/",
+                         "destination":  "carebridge.audit",
+                         "destination_type":  "queue",
+                         "routing_key":  "appointment.#",
+                         "arguments":  {
+
+                                       }
+                     },
+                     {
+                         "source":  "carebridge.dead-letter",
+                         "vhost":  "/",
+                         "destination":  "carebridge.notification.dlq",
+                         "destination_type":  "queue",
+                         "routing_key":  "carebridge.notification.dlq",
+                         "arguments":  {
+
+                                       }
+                     },
+                     {
+                         "source":  "carebridge.dead-letter",
+                         "vhost":  "/",
+                         "destination":  "carebridge.audit.dlq",
+                         "destination_type":  "queue",
+                         "routing_key":  "carebridge.audit.dlq",
+                         "arguments":  {
+
+                                       }
+                     },
+                     {
+                         "source":  "carebridge.replay.notification",
+                         "vhost":  "/",
+                         "destination":  "carebridge.notification",
+                         "destination_type":  "queue",
+                         "routing_key":  "#",
+                         "arguments":  {
+
+                                       }
+                     },
+                     {
+                         "source":  "carebridge.replay.audit",
+                         "vhost":  "/",
+                         "destination":  "carebridge.audit",
+                         "destination_type":  "queue",
+                         "routing_key":  "#",
+                         "arguments":  {
+
+                                       }
+                     }
+                 ],
+    "policies":  [
+                     {
+                         "vhost":  "/",
+                         "name":  "notification-dead-letter",
+                         "pattern":  "^carebridge\\.notification$",
+                         "apply-to":  "queues",
+                         "priority":  10,
+                         "definition":  {
+                                            "dead-letter-exchange":  "carebridge.dead-letter",
+                                            "dead-letter-routing-key":  "carebridge.notification.dlq"
+                                        }
+                     },
+                     {
+                         "vhost":  "/",
+                         "name":  "audit-dead-letter",
+                         "pattern":  "^carebridge\\.audit$",
+                         "apply-to":  "queues",
+                         "priority":  10,
+                         "definition":  {
+                                            "dead-letter-exchange":  "carebridge.dead-letter",
+                                            "dead-letter-routing-key":  "carebridge.audit.dlq"
+                                        }
+                     }
+                 ]
 }
