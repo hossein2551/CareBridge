@@ -32,6 +32,21 @@ CareBridge is a portfolio project exploring how a healthcare administration plat
 - **Consumer recovery:** Automatic recovery from temporary messaging and database processing failures using exponential backoff and jitter.
 - **Reliable acknowledgement:** Messages are acknowledged only after successful transactional processing.
 
+## Project Highlights
+
+- Three independent Java 21 / Quarkus backend services.
+- Three service-owned PostgreSQL databases.
+- Event-driven integration using RabbitMQ.
+- Transactional Outbox and at-least-once delivery.
+- Idempotent consumers and automated failure recovery.
+- Keycloak authentication and role-based authorization.
+- Vue 3 and TypeScript frontend.
+- 623 passing automated backend tests, including 79 integration tests.
+- Automated backend and frontend CI using GitHub Actions.
+- Centralized monitoring with Prometheus and Grafana.
+
+CareBridge uses fictional healthcare data and is intended as a software engineering portfolio project.
+
 ## Tech stack
 
 | Layer | Technology |
@@ -45,46 +60,75 @@ CareBridge is a portfolio project exploring how a healthcare administration plat
 | Messaging | RabbitMQ 4.2.9, AMQP, RabbitMQ Java Client |
 | Infrastructure | Docker, Docker Compose |
 | Scheduling | Quarkus Scheduler |
+| Monitoring | Micrometer, Prometheus, Grafana |
+| Continuous integration | GitHub Actions, Maven Surefire, Maven Failsafe |
 
 ## Repository structure
 
 ```text
 CareBridge/
-├── carebridge-api/                   # Core REST API and outbox publisher
-├── carebridge-web/                   # Vue frontend
-├── carebridge-notification-service/  # Independent event consumer
-├── infrastructure/                   # RabbitMQ configuration
-├── docs/                             # Technical documentation
-├── docker-compose.yml                # Local RabbitMQ infrastructure
-├── docker-compose.recovery-test.yml  # Isolated recovery test broker
-├── .env.example                      # Environment configuration example
-├── .gitignore
-└── README.md
+|-- carebridge-api/                   # Core REST API and outbox publisher
+|-- carebridge-web/                   # Vue 3 frontend
+|-- carebridge-notification-service/  # Independent notification consumer
+|-- carebridge-audit-service/         # Independent audit consumer and REST API
+|-- infrastructure/
+|   |-- rabbitmq/
+|   |-- prometheus/
+|   |-- grafana/
+|   `-- docker-compose.monitoring.yml
+|-- .github/workflows/                # Automated CI pipelines
+|-- docs/                             # Technical documentation and screenshots
+|-- docker-compose.yml
+|-- docker-compose.recovery-test.yml
+|-- .env.example
+`-- README.md
 ```
 
 ## Architecture
 
-```text
-Vue 3 / TypeScript frontend (localhost:5173)
-                |
-                | Authenticated HTTP requests (Bearer token)
-                v
-Quarkus REST API (localhost:8080) <----> Keycloak (localhost:8180)
-                |
-                v
-        PostgreSQL database
-                ^
-                |
-       Flyway SQL migrations
+See the [detailed system architecture](docs/architecture.md) for design decisions, event flows, failure recovery and architectural trade-offs.
+
+CareBridge is a distributed healthcare integration platform built around three independently running backend services. Each service owns its PostgreSQL database and communicates through well-defined interfaces.
+
+```mermaid
+flowchart TD
+    USER[Healthcare Staff] --> WEB[Vue 3 / TypeScript]
+    WEB -->|REST / JWT| API[CareBridge API :8080]
+    WEB <-->|OIDC| KC[Keycloak :8180]
+    KC -. Token validation .-> API
+    API --> COREDB[(Core PostgreSQL)]
+    COREDB --> OUTBOX[Transactional Outbox Publisher]
+    OUTBOX --> RMQ[RabbitMQ Topic Exchange]
+    RMQ --> NQ[Notification Queue]
+    RMQ --> AQ[Audit Queue]
+    NQ --> NOTIFY[Notification Service :8081]
+    AQ --> AUDIT[Audit Service :8082]
+    NOTIFY --> NDB[(Notification PostgreSQL)]
+    AUDIT --> ADB[(Audit PostgreSQL)]
+    ADMIN[Administrator] -->|Protected read-only REST| AUDIT
+    KC -. Token validation .-> AUDIT
+    PROM[Prometheus :9090] -. Metrics :9100 .-> API
+    PROM -. Metrics :9101 .-> NOTIFY
+    PROM -. Metrics :9102 .-> AUDIT
+    GRAFANA[Grafana :3001] --> PROM
 ```
 
-The frontend obtains access tokens through Keycloak. The Quarkus backend validates access and enforces permissions independently of the interface. PostgreSQL stores patient, healthcare-unit, and appointment data, and Flyway tracks database schema changes.
+| Component | Responsibility |
+| --- | --- |
+| Core API | Patient management, healthcare units, appointments, access control and event publication |
+| Notification Service | Asynchronous processing and persistence of simulated notifications |
+| Audit Service | Independent audit event persistence and protected read-only access |
+| RabbitMQ | Asynchronous event routing and durable messaging |
+| Keycloak | Authentication and role-based authorization |
+| PostgreSQL | Independent relational data storage for each backend service |
+| Prometheus | Collection of application and infrastructure metrics |
+| Grafana | Centralized visualization of service health and performance |
+
+The architecture separates business operations, notification processing and audit persistence. Consumers do not directly access the core API database.
 
 ## Event-driven integration
 
-CareBridge is being extended into a distributed system
-with asynchronous communication and reliable event
-delivery.
+CareBridge implements a distributed architecture with asynchronous communication and reliable event processing.
 
 The current implementation includes:
 
@@ -128,7 +172,7 @@ RabbitMQ Topic Exchange
         +----> Audit Queue
                       |
                       v
-               Audit Service (planned)
+               Audit Service (8082)
 ```
 
 Events are marked as PUBLISHED only after successful
@@ -226,8 +270,28 @@ Consumer-side deduplication is implemented for the supported
 notification event contract. Exactly-once message delivery
 is not guaranteed.
 
-The Audit Service, dead-letter queues, and administrative
-replay remain planned development work.
+### Independent Audit Service
+
+The Audit Service consumes integration events from RabbitMQ and persists audit metadata in its own PostgreSQL database.
+
+Implemented capabilities include:
+
+- Independent database ownership and application lifecycle.
+- Event metadata and payload validation.
+- Immutable audit records through the application interface.
+- Idempotent persistence and concurrent duplicate detection.
+- Manual acknowledgement after successful transactional processing.
+- Automatic consumer recovery with exponential backoff and jitter.
+- Recovery after database commit but before broker acknowledgement.
+- Read-only REST access with pagination and filtering.
+- Keycloak authentication and ADMIN-only authorization.
+
+The service records event identifiers, event types, aggregate metadata, routing keys, source services, healthcare unit identifiers and recording timestamps.
+
+See the [Audit Service documentation](carebridge-audit-service/README.md) for configuration, testing and limitations.
+
+Dead-letter queues and administrative replay remain outside the verified implementation.
+
 
 See the [Notification Service documentation](carebridge-notification-service/README.md)
 for configuration, event contracts, recovery tests, and limitations.
@@ -364,6 +428,18 @@ to configure and start the independent consumer.
 The consumer is disabled by default and must be
 explicitly enabled for local event processing.
 
+### 7. Start the Audit Service
+
+The Audit Service requires its own PostgreSQL development and test databases, RabbitMQ credentials and Keycloak configuration.
+
+Follow the [Audit Service documentation](carebridge-audit-service/README.md).
+
+The service runs on localhost:8082 by default.
+
+### 8. Start monitoring
+
+Follow the instructions in the Monitoring and Observability section to start Prometheus and Grafana.
+
 ## Example REST endpoints
 
 | Method | Endpoint | Purpose |
@@ -385,6 +461,80 @@ GET /api/appointments/filter/page?patientName=Sara&status=COMPLETED&page=0&size=
 
 Endpoints are protected according to the backend's authorization rules.
 
+## Monitoring and Observability
+
+All three backend services expose Micrometer metrics collected by Prometheus and visualized through a provisioned Grafana dashboard.
+
+| Component | Local URL |
+| --- | --- |
+| Core API metrics | http://localhost:9100/q/metrics |
+| Notification Service metrics | http://localhost:9101/q/metrics |
+| Audit Service metrics | http://localhost:9102/q/metrics |
+| Prometheus | http://localhost:9090 |
+| Grafana | http://localhost:3001 |
+
+The Grafana dashboard contains eight monitoring panels:
+
+- Service availability
+- HTTP request rate
+- Average HTTP response time
+- HTTP 5xx error rate
+- Process CPU usage
+- JVM heap memory usage
+- Active database connections
+- Live JVM threads
+
+Prometheus and Grafana run through Docker Compose with persistent storage, an automatically provisioned datasource and a version-controlled dashboard.
+
+### Start monitoring
+
+From the repository root:
+
+```powershell
+$password = Read-Host "Grafana admin password" -AsSecureString
+$env:GRAFANA_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new("", $password).Password
+
+docker compose -p carebridge-monitoring -f infrastructure/docker-compose.monitoring.yml up -d
+```
+
+Start all three backend services in development mode.
+
+Open the dashboard at:
+
+http://localhost:3001/d/carebridge-monitoring
+
+All three Prometheus targets and all eight dashboard queries were verified during local development on December 23, 2026.
+
+The management interfaces are intended for local development. Production exposure requires additional network restrictions and security configuration.
+
+## Continuous Integration
+
+GitHub Actions provides automated validation through separate backend and frontend workflows.
+
+### Backend CI
+
+The backend workflow validates all three Java services independently using:
+
+- Java 21 and Maven.
+- PostgreSQL 18 test databases.
+- Docker-based RabbitMQ integration test infrastructure.
+- Keycloak test infrastructure where required.
+- Maven Surefire for regular tests.
+- Maven Failsafe for integration tests.
+- Application packaging.
+- Uploaded test reports for troubleshooting.
+
+### Frontend CI
+
+The frontend workflow installs dependencies and validates the Vue 3 / TypeScript production build.
+
+Both workflows successfully completed for commit `642f7a6` on December 23, 2026.
+
+[View verified backend CI run](https://github.com/hossein2551/CareBridge/actions/runs/51386855314)
+
+Continuous integration is implemented. Automated production deployment is not.
+
+
 ## Testing
 
 Run the backend test suite from `carebridge-api` after configuring the test database and required environment variables:
@@ -395,46 +545,41 @@ mvn test
 
 ### Regression test results
 
-The latest regression testing was completed on
-December 19, 2026.
+The following results were verified through GitHub Actions on December 23, 2026.
 
-| Test suite | Passed | Failed | Errors | Skipped |
-| --- | ---: | ---: | ---: | ---: |
-| Core API regular tests | 150 | 0 | 0 | 0 |
-| Core API messaging and outbox integration tests | 25 | 0 | 0 | 0 |
-| Core API packaged application integration test | 1 | 0 | 0 | 0 |
-| Notification Service regular tests | 168 | 0 | 0 | 0 |
-| Notification Service integration tests | 27 | 0 | 0 | 0 |
-| **Total** | **371** | **0** | **0** | **0** |
+| Service | Regular tests | Integration tests | Total passed |
+| --- | ---: | ---: | ---: |
+| Core API | 150 | 26 | 176 |
+| Notification Service | 168 | 27 | 195 |
+| Audit Service | 226 | 26 | 252 |
+| **Total** | **544** | **79** | **623** |
 
-The test suites were executed separately across
-74 test classes.
+Failures: 0
 
-The packaged application integration test passed,
-although the application process reported a non-zero
-exit status during termination. The cause has not
-been established.
+Errors: 0
 
-A scheduler warning was also observed near shutdown
-during core integration testing. All test assertions
-passed, but the cause of the warning remains unconfirmed.
+Skipped: 0
 
-The automated test suites cover concurrent event
-selection, transaction rollback, message routing,
-persistent messages, automatic scheduling, retry
-policies, failure classification, permanent failure
-isolation, and broker recovery.
+The automated test suites cover:
 
-Recovery tests verify that retry information is
-persisted during broker outages and that eligible
-events are automatically published after recovery.
+- REST API behavior and input validation.
+- Patient and appointment management.
+- Role-based authorization and healthcare unit access.
+- Database constraints and transaction rollback.
+- Concurrent event processing.
+- Transactional outbox publishing.
+- RabbitMQ routing and persistent messages.
+- Retry policies and failure classification.
+- Broker and database processing recovery.
+- Idempotent consumer persistence.
+- Recovery after database commit but before message acknowledgement.
+- Audit record immutability, filtering and pagination.
 
-RabbitMQ and automatic scheduling are disabled during
-regular backend tests. Dedicated integration test
-profiles enable them when required.
+Regular tests and dedicated integration tests use separate test configurations.
 
-See the [RabbitMQ integration documentation](docs/rabbitmq-integration.md)
-for integration test commands and environment setup.
+These results demonstrate the behavior covered by the automated tests, not a guarantee of production reliability or security.
+
+[GitHub Actions test run](https://github.com/hossein2551/CareBridge/actions/runs/51386855314)
 
 ### Notification Service recovery tests
 
@@ -475,26 +620,24 @@ The backend tests use a separate PostgreSQL test database (`carebridge_test_db`)
 
 ## Current scope and limitations
 
-CareBridge is intended as a learning and portfolio project. It does not provide electronic health record functionality, clinical decision support, full audit logging, production deployment automation, or a completed privacy/compliance assessment. Appointment status and date/time handling are simplified compared with a production scheduling system. Real-world deployments would require additional work on security, privacy, auditability, accessibility, resilience, and operations.
+CareBridge is intended as a learning and portfolio project. It does not provide electronic health record functionality, clinical decision support, a complete regulatory audit trail, production deployment automation, or a completed privacy/compliance assessment. Appointment status and date/time handling are simplified compared with a production scheduling system. Real-world deployments would require additional work on security, privacy, auditability, accessibility, resilience, and operations.
 
 The messaging implementation has been verified using
 synthetic events and controlled failure scenarios.
 
-Idempotent notification persistence is implemented,
+Idempotent notification and audit persistence is implemented,
 but exactly-once message delivery is not guaranteed.
 
 The following limitations remain:
 
 - Notifications are simulated database records.
-- The independent Audit Service is not yet implemented.
 - Dead-letter queues and administrative replay are not implemented.
 - Permanent consumer failures currently pause consumption.
 - Consumer retry scheduling state is maintained in memory.
 - A complete authenticated REST-to-consumer end-to-end test
   has not yet been completed.
 - Local messaging uses shared broker credentials without TLS.
-- Production-grade monitoring and deployment automation
-  are not complete.
+- Local monitoring is implemented, but production monitoring hardening and deployment automation are not complete.
 - Development and test databases use the same role within
   each service, although the databases themselves are separate.
 - Recovery tests do not establish the absence of resource
@@ -503,9 +646,7 @@ The following limitations remain:
 See the [Notification Service documentation](carebridge-notification-service/README.md)
 for additional implementation-specific limitations.
 
-The latest messaging regression tests were executed
-without a running Keycloak server. They do not
-constitute a complete end-to-end authentication test.
+Automated messaging and authorization tests do not constitute a complete authenticated end-to-end verification across all services.
 
 The recovery measurements represent controlled local
 test scenarios, not production availability or

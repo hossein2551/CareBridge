@@ -1,64 +1,215 @@
-# carebridge-audit-service
+# CareBridge Audit Service
 
-This project uses Quarkus, the Supersonic Subatomic Java Framework.
+An independent event-driven microservice responsible for recording audit events within the CareBridge distributed integration platform.
 
-If you want to learn more about Quarkus, please visit its website: <https://quarkus.io/>.
+## Responsibilities
 
-## Running the application in dev mode
+- Consume integration events from RabbitMQ.
+- Validate incoming event metadata.
+- Persist immutable audit records in a dedicated PostgreSQL database.
+- Prevent duplicate audit records using unique event identifiers.
+- Provide protected, read-only REST access to recorded audit events.
+- Recover from temporary messaging and database processing failures.
 
-You can run your application in dev mode that enables live coding using:
+## Technology Stack
 
-```shell script
-./mvnw quarkus:dev
+- Java 21
+- Quarkus
+- PostgreSQL
+- Hibernate ORM with Panache
+- Flyway
+- RabbitMQ
+- Keycloak and OpenID Connect
+- Micrometer and Prometheus
+- JUnit 5 and REST Assured
+
+## Architecture
+
+```mermaid
+flowchart LR
+    API[CareBridge API] --> OUTBOX[Transactional Outbox]
+    OUTBOX --> RMQ[RabbitMQ]
+    RMQ --> QUEUE[Audit Queue]
+    QUEUE --> CONSUMER[Audit Consumer]
+    CONSUMER --> DB[(Audit PostgreSQL)]
+    ADMIN[Administrator] --> REST[Audit REST API]
+    KC[Keycloak] -. Authentication .-> REST
+    REST --> DB
+    PROM[Prometheus] --> METRICS[Management Metrics]
+    METRICS --- CONSUMER
+    GRAFANA[Grafana] --> PROM
 ```
 
-> **_NOTE:_**  Quarkus now ships with a Dev UI, which is available in dev mode only at <http://localhost:8080/q/dev/>.
+The Audit Service owns its database and does not directly access the databases of other CareBridge services.
 
-## Packaging and running the application
+## Audit Records
 
-The application can be packaged using:
+Recorded event metadata includes:
 
-```shell script
-./mvnw package
+- Internal record identifier
+- Event UUID
+- Event type
+- Aggregate type and identifier
+- RabbitMQ routing key
+- Source service
+- Healthcare unit identifier
+- Recording timestamp
+
+Audit records are immutable through the application interface.
+
+## Reliability and Failure Recovery
+
+The service implements:
+
+- Idempotent event processing.
+- Manual message acknowledgement after successful database processing.
+- Automatic consumer recovery.
+- Exponential retry backoff with configurable jitter.
+- Protection against duplicate persistence following message redelivery.
+- Recovery testing for failures occurring after database commit but before broker acknowledgement.
+
+The messaging architecture follows an at-least-once delivery approach. Exactly-once message delivery is not guaranteed.
+
+## Security
+
+The read-only Audit REST API is protected using Keycloak and OpenID Connect.
+
+- Required realm role: ADMIN
+- OIDC client: carebridge-audit-service
+- Expected token audience: carebridge-audit-service
+- Realm: carebridge
+
+Authentication and authorization are enforced by the backend independently of the frontend.
+
+## Local Configuration
+
+| Environment variable | Default |
+| --- | --- |
+| AUDIT_HTTP_HOST | 127.0.0.1 |
+| AUDIT_HTTP_PORT | 8082 |
+| AUDIT_DB_USER | carebridge_audit_user |
+| AUDIT_DB_PASSWORD | Required |
+| AUDIT_DB_URL | jdbc:postgresql://127.0.0.1:5432/carebridge_audit_db |
+| RABBITMQ_HOST | 127.0.0.1 |
+| RABBITMQ_PORT | 5672 |
+| RABBITMQ_USER | carebridge |
+| RABBITMQ_PASSWORD | Required |
+| AUDIT_CONSUMER_ENABLED | false |
+| AUDIT_SCHEDULER_ENABLED | true |
+| AUDIT_RETRY_INITIAL_DELAY_MS | 5000 |
+| AUDIT_RETRY_MAX_DELAY_MS | 300000 |
+| AUDIT_RETRY_MULTIPLIER | 2.0 |
+| AUDIT_RETRY_JITTER | 0.2 |
+| OIDC_AUTH_SERVER_URL | http://localhost:8180/realms/carebridge |
+
+Configure the required PostgreSQL databases, RabbitMQ infrastructure, and Keycloak realm before starting the service.
+
+Passwords must be supplied through environment variables and must not be committed to Git.
+
+The consumer must be explicitly enabled when event processing is required.
+
+## Running Locally
+
+From the Audit Service directory, using a terminal with the required environment variables:
+
+```powershell
+mvn quarkus:dev '-Ddebug=false' '-Dquarkus.http.port=8082'
 ```
 
-It produces the `quarkus-run.jar` file in the `target/quarkus-app/` directory.
-Be aware that it’s not an _über-jar_ as the dependencies are copied into the `target/quarkus-app/lib/` directory.
+Application URL:
 
-The application is now runnable using `java -jar target/quarkus-app/quarkus-run.jar`.
+http://localhost:8082
 
-If you want to build an _über-jar_, execute the following command:
+Development metrics endpoint:
 
-```shell script
-./mvnw package -Dquarkus.package.jar.type=uber-jar
+http://localhost:9102/q/metrics
+
+Flyway applies database migrations during application startup.
+
+## Automated Testing
+
+The regular test suite uses a dedicated PostgreSQL test database:
+
+`carebridge_audit_test_db`
+
+Run the regular tests using:
+
+```powershell
+$env:AUDIT_DB_USER = "carebridge_audit_user"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\run-tests.ps1
 ```
 
-The application, packaged as an _über-jar_, is now runnable using `java -jar target/*-runner.jar`.
+The database password must already be configured.
 
-## Creating a native executable
+### Verified Results
 
-You can create a native executable using:
+Regular regression tests completed on December 23, 2026:
 
-```shell script
-./mvnw package -Dnative
-```
+| Result | Count |
+| --- | ---: |
+| Passed | 226 |
+| Failures | 0 |
+| Errors | 0 |
+| Skipped | 0 |
 
-Or, if you don't have GraalVM installed, you can run the native executable build in a container using:
+Dedicated integration tests also cover messaging reliability and commit-before-acknowledgement recovery.
 
-```shell script
-./mvnw package -Dnative -Dquarkus.native.container-build=true
-```
+The GitHub Actions backend workflow successfully completed for commit `642f7a6`, including the configured integration test stage.
 
-You can then execute your native executable with: `./target/carebridge-audit-service-1.0.0-SNAPSHOT-runner`
+## Integration Test Results
 
-If you want to learn more about building native executables, please consult <https://quarkus.io/guides/maven-tooling>.
+The GitHub Actions backend workflow on December 23, 2026 verified 26 integration tests in addition to the 226 regular tests.
 
-## Related Guides
+| Test category | Passed | Failures | Errors | Skipped |
+| --- | ---: | ---: | ---: | ---: |
+| Regular tests | 226 | 0 | 0 | 0 |
+| Integration tests | 26 | 0 | 0 | 0 |
+| **Total** | **252** | **0** | **0** | **0** |
 
-- Hibernate ORM with Panache ([guide](https://quarkus.io/guides/hibernate-orm-panache)): Simplified JPA/Hibernate data access layer with active record and repository patterns
-- Scheduler ([guide](https://quarkus.io/guides/scheduler)): Schedule recurring tasks and periodic jobs using cron expressions or fixed intervals
-- REST Jackson ([guide](https://quarkus.io/guides/rest#json-serialisation)): Jackson serialization support for Quarkus REST. This extension is not compatible with the quarkus-resteasy extension, or any of the extensions that depend on it
-- SmallRye Health ([guide](https://quarkus.io/guides/smallrye-health)): Monitor service health
-- Hibernate Validator ([guide](https://quarkus.io/guides/validation)): Bean validation using Hibernate Validator and Jakarta Validation annotations
-- Flyway ([guide](https://quarkus.io/guides/flyway)): Handle your database schema migrations
-- JDBC Driver - PostgreSQL ([guide](https://quarkus.io/guides/datasource)): Connect to the PostgreSQL database via JDBC
+### Failure Recovery Scenarios
+
+| Scenario | CI test execution time |
+| --- | ---: |
+| Broker interruption during active consumption | 16.360 s |
+| Automatic database processing recovery | 1.257 s |
+| Broker recovery | 5.942 s |
+| Failure after database commit but before ACK | 12.550 s |
+| Database processing recovery | 0.254 s |
+| Duplicate event processing | 0.641 s |
+| Scheduler-based recovery | 13.720 s |
+
+These values represent complete test execution times reported by Maven Failsafe, not isolated recovery latency or production performance benchmarks.
+
+[Verified GitHub Actions run](https://github.com/hossein2551/CareBridge/actions/runs/51386855314)
+
+## Monitoring
+
+Micrometer exposes application metrics for Prometheus.
+
+The shared Grafana dashboard provides visibility into:
+
+- Service availability
+- HTTP request rate
+- Average response time
+- HTTP server errors
+- CPU usage
+- JVM heap memory
+- Active database connections
+- JVM threads
+
+The management interface is configured for local development and is not intended for unrestricted production exposure.
+
+## Current Limitations
+
+- This is a learning and portfolio project using synthetic data.
+- Audit records are not a complete clinical or regulatory audit trail.
+- Application-level immutability does not provide cryptographic tamper protection.
+- Exactly-once message delivery is not guaranteed.
+- Production deployment, security hardening, and compliance assessment are outside the current implementation.
+- Automated authorization tests do not replace complete end-to-end authentication verification.
+
+## Related Documentation
+
+- [CareBridge platform](../README.md)
+- [RabbitMQ integration](../docs/rabbitmq-integration.md)
+- [Notification Service](../carebridge-notification-service/README.md)

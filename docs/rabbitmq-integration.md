@@ -2,8 +2,7 @@
 
 ## Overview
 
-CareBridge is being extended from a modular healthcare
-application into an event-driven distributed system.
+CareBridge implements an event-driven distributed healthcare integration platform with three independent backend services.
 
 The messaging infrastructure uses RabbitMQ to support
 asynchronous communication between the core API and
@@ -12,12 +11,12 @@ independent consumer services.
 The current implementation includes reliable event
 storage, automatic outbox publication, concurrent
 event selection, message routing, publisher confirms,
-idempotent notification persistence, and automatic
+idempotent notification and audit persistence, and automatic
 publisher and consumer recovery after temporary failures.
 
 The Notification Service is implemented as an independent
 Quarkus application with its own PostgreSQL database.
-The Audit Service remains planned development work.
+The Audit Service is also implemented as an independent Quarkus application with its own PostgreSQL database.
 
 ## Architecture
 
@@ -46,7 +45,10 @@ RabbitMQ: carebridge.events
        +--> carebridge.audit
                    |
                    v
-            Audit Service (planned)
+            Audit Service
+                   |
+                   v
+             Audit PostgreSQL Database
 ```
 
 Appointment creation and outbox event storage are
@@ -63,7 +65,7 @@ The independent Notification Service consumes
 AppointmentCreated events and stores simulated
 notification records.
 
-The Audit Service is planned but not yet implemented.
+The independent Audit Service consumes integration events and persists immutable audit metadata in its own PostgreSQL database.
 
 ## Technologies
 
@@ -407,8 +409,8 @@ transaction fails before committing, the event
 may be published again during a later execution.
 
 The event UUID is preserved across publication
-attempts and is used by the Notification Service
-for consumer-side deduplication.
+attempts and is used by both the Notification Service
+and Audit Service for consumer-side deduplication.
 
 Exactly-once delivery is not guaranteed.
 
@@ -538,15 +540,16 @@ remained unchanged after duplicate processing.
 | --- | --- | --- |
 | Core API | carebridge_db | carebridge_test_db |
 | Notification Service | carebridge_notification_db | carebridge_notification_test_db |
+| Audit Service | carebridge_audit_db | carebridge_audit_test_db |
 
 The notification service uses the database role
 carebridge_notification_user.
 
 The core API uses carebridge_user.
 
-Local database access tests verified that each role
-could connect to its own two databases but not the
-other service's databases.
+The Audit Service uses carebridge_audit_user.
+
+Earlier local database access tests verified isolation between the Core API and Notification Service database roles. The Audit Service is configured with a separate database role and dedicated databases.
 
 Development and test databases within each service
 currently share the same database role.
@@ -554,6 +557,49 @@ currently share the same database role.
 See the [Notification Service README](../carebridge-notification-service/README.md)
 for configuration, startup instructions, test results,
 and implementation-specific limitations.
+
+## Independent Audit Service
+
+The Audit Service runs independently on localhost:8082 and consumes events from the carebridge.audit queue.
+
+### Messaging configuration
+
+| Property | Value |
+| --- | --- |
+| Exchange | carebridge.events |
+| Queue | carebridge.audit |
+| Binding key | appointment.# |
+| Acknowledgement | Manual, after successful database processing |
+| Development database | carebridge_audit_db |
+| Test database | carebridge_audit_test_db |
+| Database role | carebridge_audit_user |
+
+### Processing guarantees
+
+- Validation of incoming event metadata and payloads.
+- Independent transactional persistence.
+- Unique event identifiers for duplicate detection.
+- Application-level immutable audit records.
+- Automatic consumer recovery with exponential backoff and jitter.
+- Recovery after database commit but before broker acknowledgement.
+
+The Audit Service provides a protected, read-only REST interface with filtering and pagination. Access requires the ADMIN realm role and the configured Keycloak token audience.
+
+### Consumer configuration
+
+| Environment variable | Default |
+| --- | --- |
+| AUDIT_CONSUMER_ENABLED | false |
+| AUDIT_SCHEDULER_ENABLED | true |
+| AUDIT_SCHEDULER_INTERVAL | 1s |
+| AUDIT_RETRY_INITIAL_DELAY_MS | 5000 |
+| AUDIT_RETRY_MAX_DELAY_MS | 300000 |
+| AUDIT_RETRY_MULTIPLIER | 2.0 |
+| AUDIT_RETRY_JITTER | 0.2 |
+
+The consumer must be explicitly enabled for local event processing.
+
+See the [Audit Service README](../carebridge-audit-service/README.md) for startup instructions, security configuration, test results and limitations.
 
 ## Local Development
 
@@ -651,9 +697,7 @@ Compose project name.
 The test environment is disposable and must not
 contain valuable data.
 
-The core messaging and outbox integration tests and
-notification messaging integration tests use the
-isolated broker on port 5673.
+The Core API, Notification Service and Audit Service messaging integration tests use the isolated broker on port 5673.
 
 The main development broker remains on port 5672.
 
@@ -685,7 +729,9 @@ Before running integration tests:
 Run the RabbitMQ and outbox integration tests separately:
 
 ```powershell
-mvn "-Dtest=RabbitMqConnectionIT,RabbitMqConnectionManagerIT,RabbitMqRecoveryIT,RabbitMqPublisherIT,RabbitMqPublisherRecoveryIT,RabbitMqPublisherPersistenceIT,OutboxPublishingIT,OutboxPublishingRecoveryIT,OutboxSchedulerIT,OutboxSchedulerRecoveryIT" "-Djunit.jupiter.execution.parallel.enabled=false" test
+mvn --batch-mode package -DskipTests -DskipITs=true
+
+mvn --batch-mode failsafe:integration-test failsafe:verify "-DskipITs=false" "-DfailIfNoTests=true" "-Dcarebridge.rabbitmq.host=127.0.0.1" "-Dcarebridge.rabbitmq.port=5673" "-Djunit.jupiter.execution.parallel.enabled=false"
 ```
 
 The integration tests cover:
@@ -750,9 +796,9 @@ must run sequentially.
 | OutboxSchedulerRecoveryIT | 1 |
 | Total | 25 |
 
-### Regression test results
+### Historical local regression test results
 
-Latest local regression results recorded on
+Historical local regression results recorded on
 December 19, 2026:
 
 | Test suite | Passed | Failures | Errors | Skipped |
@@ -776,13 +822,34 @@ during core integration testing.
 
 The causes of these observations remain unconfirmed.
 
-Keycloak was not running during the latest messaging
+Keycloak was not running during the December 19 messaging
 regression tests. These results do not constitute a
 complete end-to-end authentication test.
 
 Permanent failure isolation was tested using
 database-backed tests with a mocked publisher and
 scheduler unit tests.
+
+### Latest verified CI results
+
+GitHub Actions successfully validated all three backend services on December 23, 2026.
+
+| Service | Regular tests | Integration tests | Total passed |
+| --- | ---: | ---: | ---: |
+| Core API | 150 | 26 | 176 |
+| Notification Service | 168 | 27 | 195 |
+| Audit Service | 226 | 26 | 252 |
+| **Total** | **544** | **79** | **623** |
+
+All tests passed with zero failures, errors or skipped tests.
+
+The Core API integration suite includes 25 messaging and outbox tests and one packaged application integration test.
+
+The CI workflow uses independent PostgreSQL test databases, isolated RabbitMQ infrastructure, application packaging, Maven Surefire and Maven Failsafe.
+
+[Verified backend CI run](https://github.com/hossein2551/CareBridge/actions/runs/51386855314)
+
+The results do not establish production reliability or complete authenticated end-to-end verification.
 
 ### Observed recovery and publication measurements
 
@@ -860,6 +927,37 @@ the actual Quarkus scheduler.
 These results describe individual controlled tests,
 not production performance or availability guarantees.
 
+### Audit Service integration tests
+
+The Audit Service regression suite includes 226 regular tests and 26 integration tests.
+
+Integration coverage includes:
+
+- RabbitMQ connection management.
+- Event consumption and database persistence.
+- Duplicate event processing.
+- Controlled database processing failures.
+- Broker interruptions during active consumption.
+- Scheduler-based recovery.
+- Recovery after database commit but before acknowledgement.
+- Message requeue behavior.
+
+All 26 integration tests passed in the December 23, 2026 CI run.
+
+Detailed test execution times are documented in the [Audit Service README](../carebridge-audit-service/README.md).
+
+## Monitoring and Observability
+
+All three backend services expose Micrometer metrics collected by Prometheus.
+
+Grafana provides a shared dashboard with eight panels covering service availability, HTTP traffic, response times, server errors, CPU, JVM memory, database connections and JVM threads.
+
+All three Prometheus targets and all eight dashboard queries were verified during local development.
+
+See the [system architecture](architecture.md) and [main project README](../README.md) for monitoring configuration.
+
+Dedicated messaging metrics, distributed tracing, operational alerting and production monitoring hardening are not established by this implementation.
+
 ## Stop the Test Environment
 
 From the repository root:
@@ -883,12 +981,11 @@ The following features are not yet implemented:
 
 - Administrative inspection and replay of failed events.
 - Operational alerting for prolonged publication failures.
-- Independent Audit Service.
 - External notification delivery through email or SMS.
 - Complete authenticated REST-to-consumer end-to-end testing.
 - Persistent consumer retry scheduling state.
 - Dead letter queues.
-- Distributed monitoring and tracing.
+- Distributed tracing and production-grade monitoring.
 - Production-grade TLS and secret management.
 - High availability across multiple broker nodes.
 
@@ -916,7 +1013,7 @@ condition.
 Local messaging uses shared RabbitMQ credentials
 without TLS.
 
-Idempotent notification persistence is implemented,
+Idempotent notification and audit persistence is implemented,
 but exactly-once message delivery is not guaranteed.
 
 CareBridge must not be used to store or process
