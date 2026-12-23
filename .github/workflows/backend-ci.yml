@@ -1,37 +1,62 @@
-
-name: CareBridge Backend CI
+﻿name: CareBridge Backend CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/carebridge-v2]
   pull_request:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   backend-tests:
-    name: Build and test Quarkus API
+    name: Test ${{ matrix.service }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: carebridge-api
+            db_user: carebridge_user
+            db_name: carebridge_test_db
+          - service: carebridge-notification-service
+            db_user: carebridge_notification_user
+            db_name: carebridge_notification_test_db
+          - service: carebridge-audit-service
+            db_user: carebridge_audit_user
+            db_name: carebridge_audit_test_db
 
     services:
       postgres:
         image: postgres:18
         env:
-          POSTGRES_USER: carebridge_user
+          POSTGRES_USER: ${{ matrix.db_user }}
           POSTGRES_PASSWORD: carebridge_ci_password
-          POSTGRES_DB: carebridge_test_db
+          POSTGRES_DB: ${{ matrix.db_name }}
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U carebridge_user -d carebridge_test_db"
+          --health-cmd "pg_isready -U ${{ matrix.db_user }} -d ${{ matrix.db_name }}"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
 
     env:
-      QUARKUS_DATASOURCE_USERNAME: carebridge_user
+      QUARKUS_DATASOURCE_USERNAME: ${{ matrix.db_user }}
       QUARKUS_DATASOURCE_PASSWORD: carebridge_ci_password
-      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://127.0.0.1:5432/carebridge_test_db
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://127.0.0.1:5432/${{ matrix.db_name }}
+      NOTIFICATION_DB_USER: carebridge_notification_user
+      NOTIFICATION_DB_PASSWORD: carebridge_ci_password
+      AUDIT_DB_USER: carebridge_audit_user
+      AUDIT_DB_PASSWORD: carebridge_ci_password
+      RABBITMQ_HOST: 127.0.0.1
+      RABBITMQ_PORT: 5673
+      RABBITMQ_USER: carebridge
+      RABBITMQ_PASSWORD: carebridge_ci_rabbit_password
 
     steps:
       - name: Checkout repository
@@ -43,16 +68,70 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-          cache-dependency-path: carebridge-api/pom.xml
+          cache-dependency-path: ${{ matrix.service }}/pom.xml
 
-      - name: Build and run backend tests
+      - name: Start RabbitMQ
+        run: |
+          docker run -d \
+            --name carebridge-ci-rabbitmq \
+            -p 127.0.0.1:5673:5672 \
+            -e RABBITMQ_DEFAULT_USER="$RABBITMQ_USER" \
+            -e RABBITMQ_DEFAULT_PASS="$RABBITMQ_PASSWORD" \
+            rabbitmq:4-management
+
+          docker cp infrastructure/rabbitmq/definitions.json carebridge-ci-rabbitmq:/etc/rabbitmq/definitions.json
+          docker cp infrastructure/rabbitmq/init.sh carebridge-ci-rabbitmq:/tmp/init.sh
+          docker cp infrastructure/rabbitmq/healthcheck.sh carebridge-ci-rabbitmq:/tmp/healthcheck.sh
+
+          docker exec carebridge-ci-rabbitmq sh /tmp/init.sh
+          docker exec carebridge-ci-rabbitmq sh /tmp/healthcheck.sh
+
+      - name: Start Keycloak
+        if: matrix.service != 'carebridge-notification-service'
+        run: |
+          mkdir -p "$RUNNER_TEMP/keycloak"
+
+          printf '%s\n' '{"realm":"carebridge","enabled":true}' \
+            > "$RUNNER_TEMP/keycloak/carebridge-realm.json"
+
+          docker run -d \
+            --name carebridge-ci-keycloak \
+            -p 127.0.0.1:8180:8080 \
+            -v "$RUNNER_TEMP/keycloak:/opt/keycloak/data/import:ro" \
+            quay.io/keycloak/keycloak:26.8.0 \
+            start-dev --import-realm
+
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://localhost:8180/realms/carebridge/.well-known/openid-configuration >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+
+          docker logs carebridge-ci-keycloak
+          exit 1
+
+      - name: Test API
+        if: matrix.service == 'carebridge-api'
         working-directory: carebridge-api
-        run: mvn --batch-mode test
+        run: mvn --batch-mode clean test -Djunit.jupiter.execution.parallel.enabled=false
 
-      - name: Upload test reports if tests fail
-        if: failure()
+      - name: Test Notification Service
+        if: matrix.service == 'carebridge-notification-service'
+        shell: pwsh
+        working-directory: carebridge-notification-service
+        run: ./run-tests.ps1
+
+      - name: Test Audit Service
+        if: matrix.service == 'carebridge-audit-service'
+        shell: pwsh
+        working-directory: carebridge-audit-service
+        run: ./run-tests.ps1
+
+      - name: Upload test reports
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: backend-test-reports
-          path: carebridge-api/target/surefire-reports/
+          name: ${{ matrix.service }}-test-reports
+          path: ${{ matrix.service }}/target/surefire-reports/
           if-no-files-found: ignore
