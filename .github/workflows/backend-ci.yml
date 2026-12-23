@@ -169,10 +169,14 @@ jobs:
         working-directory: carebridge-audit-service
         run: ./run-tests.ps1
 
+      - name: Package application
+        working-directory: ${{ matrix.service }}
+        run: mvn --batch-mode package -DskipTests -DskipITs=true
+
       - name: Run Failsafe integration tests
         working-directory: ${{ matrix.service }}
         run: >
-          mvn --batch-mode test-compile
+          mvn --batch-mode
           failsafe:integration-test failsafe:verify
           -DskipITs=false
           -DfailIfNoTests=true

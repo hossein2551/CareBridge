@@ -75,19 +75,30 @@ final class RabbitMqFailureSupport {
 
         verifyIsolation();
 
-        String health = docker(
-            "inspect",
-            "--format",
-            "{{.State.Health.Status}}",
-            TEST_CONTAINER
-        );
+        long deadline =
+            System.nanoTime() + Duration.ofSeconds(120).toNanos();
 
-        if (!"healthy".equals(health)) {
+        String health;
 
-            throw new IllegalStateException(
-                "RabbitMQ test container is not healthy"
+        do {
+            health = docker(
+                "inspect",
+                "--format",
+                "{{.State.Health.Status}}",
+                TEST_CONTAINER
             );
-        }
+
+            if ("healthy".equals(health)) {
+                return;
+            }
+
+            Thread.sleep(500);
+
+        } while (System.nanoTime() < deadline);
+
+        throw new IllegalStateException(
+            "RabbitMQ test container is not healthy: " + health
+        );
     }
 
     void stopBroker() throws Exception {

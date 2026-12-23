@@ -126,15 +126,7 @@ class RabbitMqRecoveryIT {
 
         assertEquals("127.0.0.1:5673", ports);
 
-        assertEquals(
-            "healthy",
-            docker(
-                "inspect",
-                "--format",
-                "{{.State.Health.Status}}",
-                TEST_CONTAINER
-            )
-        );
+        new RabbitMqFailureSupport().verifyHealthy();
 
         Connection original = manager.getConnection();
 
