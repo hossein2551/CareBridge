@@ -91,7 +91,7 @@ jobs:
               exit 1
             fi
 
-            if docker exec "$broker" rabbitmq-diagnostics -q check_running >/dev/null 2>&1; then
+            if docker exec --user rabbitmq "$broker" rabbitmq-diagnostics -q check_running >/dev/null 2>&1; then
               ready=true
               break
             fi
@@ -108,8 +108,8 @@ jobs:
           docker cp infrastructure/rabbitmq/init.sh "$broker":/tmp/init.sh
           docker cp infrastructure/rabbitmq/healthcheck.sh "$broker":/tmp/healthcheck.sh
 
-          docker exec "$broker" sh /tmp/init.sh
-          docker exec "$broker" sh /tmp/healthcheck.sh
+          docker exec --user rabbitmq "$broker" sh /tmp/init.sh
+          docker exec --user rabbitmq "$broker" sh /tmp/healthcheck.sh
 
       - name: Start Keycloak
         if: matrix.service != 'carebridge-notification-service'
