@@ -14,7 +14,7 @@ jobs:
   backend-tests:
     name: Test ${{ matrix.service }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
 
     strategy:
       fail-fast: false
@@ -153,6 +153,17 @@ jobs:
         working-directory: carebridge-audit-service
         run: ./run-tests.ps1
 
+      - name: Run Failsafe integration tests
+        working-directory: ${{ matrix.service }}
+        run: >
+          mvn --batch-mode test-compile
+          failsafe:integration-test failsafe:verify
+          -DskipITs=false
+          -DfailIfNoTests=true
+          -Dcarebridge.rabbitmq.host=127.0.0.1
+          -Dcarebridge.rabbitmq.port=5673
+          -Djunit.jupiter.execution.parallel.enabled=false
+
       - name: RabbitMQ failure diagnostics
         if: failure()
         run: |
@@ -166,5 +177,7 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: ${{ matrix.service }}-test-reports
-          path: ${{ matrix.service }}/target/surefire-reports/
+          path: |
+          ${{ matrix.service }}/target/surefire-reports/
+          ${{ matrix.service }}/target/failsafe-reports/
           if-no-files-found: ignore
