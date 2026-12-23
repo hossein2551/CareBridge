@@ -1,4 +1,4 @@
-﻿name: CareBridge Backend CI
+name: CareBridge Backend CI
 
 on:
   push:
@@ -60,7 +60,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Java 21
         uses: actions/setup-java@v5
@@ -72,33 +72,44 @@ jobs:
 
       - name: Start RabbitMQ
         run: |
+          set -e
+          broker=carebridge-rabbitmq-recovery-test
+
           docker run -d \
-            --name carebridge-ci-rabbitmq \
+            --name "$broker" \
             -p 127.0.0.1:5673:5672 \
+            -p 127.0.0.1:15673:15672 \
             -e RABBITMQ_DEFAULT_USER="$RABBITMQ_USER" \
             -e RABBITMQ_DEFAULT_PASS="$RABBITMQ_PASSWORD" \
-            -e RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS="+S 2:2 +A 4" -e RABBITMQ_CTL_ERL_ARGS="+S 1:1 +A 2" -e RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS="+S 2:2 +A 4" -e RABBITMQ_CTL_ERL_ARGS="+S 1:1 +A 2" rabbitmq:4-management
+            rabbitmq:4.2.9-management
 
-          docker cp infrastructure/rabbitmq/definitions.json carebridge-ci-rabbitmq:/etc/rabbitmq/definitions.json
-          docker cp infrastructure/rabbitmq/init.sh carebridge-ci-rabbitmq:/tmp/init.sh
-          docker cp infrastructure/rabbitmq/healthcheck.sh carebridge-ci-rabbitmq:/tmp/healthcheck.sh
+          ready=false
 
           for attempt in $(seq 1 60); do
-            if docker exec carebridge-ci-rabbitmq rabbitmq-diagnostics -q check_running; then
+            if [ "$(docker inspect -f '{{.State.Running}}' "$broker")" != "true" ]; then
+              docker logs "$broker"
+              exit 1
+            fi
+
+            if docker exec "$broker" rabbitmq-diagnostics -q check_running >/dev/null 2>&1; then
+              ready=true
               break
             fi
+
             sleep 3
           done
 
-          for attempt in $(seq 1 60); do
-            if docker exec carebridge-ci-rabbitmq rabbitmq-diagnostics -q check_running; then
-              break
-            fi
-            sleep 3
-          done
+          if [ "$ready" != "true" ]; then
+            docker logs "$broker"
+            exit 1
+          fi
 
-          docker exec carebridge-ci-rabbitmq sh /tmp/init.sh
-          docker exec carebridge-ci-rabbitmq sh /tmp/healthcheck.sh
+          docker cp infrastructure/rabbitmq/definitions.json "$broker":/etc/rabbitmq/definitions.json
+          docker cp infrastructure/rabbitmq/init.sh "$broker":/tmp/init.sh
+          docker cp infrastructure/rabbitmq/healthcheck.sh "$broker":/tmp/healthcheck.sh
+
+          docker exec "$broker" sh /tmp/init.sh
+          docker exec "$broker" sh /tmp/healthcheck.sh
 
       - name: Start Keycloak
         if: matrix.service != 'carebridge-notification-service'
@@ -147,20 +158,12 @@ jobs:
         run: |
           free -m
           docker ps -a
-          docker inspect --format '{{json .State}}' carebridge-ci-rabbitmq || true
-          docker logs carebridge-ci-rabbitmq || true
-
-      - name: RabbitMQ failure diagnostics
-        if: failure()
-        run: |
-          free -m
-          docker ps -a
-          docker inspect --format '{{json .State}}' carebridge-ci-rabbitmq || true
-          docker logs carebridge-ci-rabbitmq || true
+          docker inspect --format '{{json .State}}' carebridge-rabbitmq-recovery-test || true
+          docker logs carebridge-rabbitmq-recovery-test || true
 
       - name: Upload test reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: ${{ matrix.service }}-test-reports
           path: ${{ matrix.service }}/target/surefire-reports/
