@@ -77,11 +77,18 @@ jobs:
             -p 127.0.0.1:5673:5672 \
             -e RABBITMQ_DEFAULT_USER="$RABBITMQ_USER" \
             -e RABBITMQ_DEFAULT_PASS="$RABBITMQ_PASSWORD" \
-            -e RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS="+S 2:2 +A 4" -e RABBITMQ_CTL_ERL_ARGS="+S 1:1 +A 2" rabbitmq:4-management
+            -e RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS="+S 2:2 +A 4" -e RABBITMQ_CTL_ERL_ARGS="+S 1:1 +A 2" -e RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS="+S 2:2 +A 4" -e RABBITMQ_CTL_ERL_ARGS="+S 1:1 +A 2" rabbitmq:4-management
 
           docker cp infrastructure/rabbitmq/definitions.json carebridge-ci-rabbitmq:/etc/rabbitmq/definitions.json
           docker cp infrastructure/rabbitmq/init.sh carebridge-ci-rabbitmq:/tmp/init.sh
           docker cp infrastructure/rabbitmq/healthcheck.sh carebridge-ci-rabbitmq:/tmp/healthcheck.sh
+
+          for attempt in $(seq 1 60); do
+            if docker exec carebridge-ci-rabbitmq rabbitmq-diagnostics -q check_running; then
+              break
+            fi
+            sleep 3
+          done
 
           for attempt in $(seq 1 60); do
             if docker exec carebridge-ci-rabbitmq rabbitmq-diagnostics -q check_running; then
@@ -134,6 +141,14 @@ jobs:
         shell: pwsh
         working-directory: carebridge-audit-service
         run: ./run-tests.ps1
+
+      - name: RabbitMQ failure diagnostics
+        if: failure()
+        run: |
+          free -m
+          docker ps -a
+          docker inspect --format '{{json .State}}' carebridge-ci-rabbitmq || true
+          docker logs carebridge-ci-rabbitmq || true
 
       - name: RabbitMQ failure diagnostics
         if: failure()
