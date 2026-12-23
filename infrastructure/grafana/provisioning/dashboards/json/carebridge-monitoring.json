@@ -1,0 +1,319 @@
+{
+    "schemaVersion":  39,
+    "description":  "Operational monitoring of the CareBridge distributed integration platform.",
+    "version":  2,
+    "panels":  [
+                   {
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "none",
+                                                            "mappings":  [
+                                                                             {
+                                                                                 "options":  {
+                                                                                                 "1":  {
+                                                                                                           "text":  "UP",
+                                                                                                           "color":  "green"
+                                                                                                       },
+                                                                                                 "0":  {
+                                                                                                           "text":  "DOWN",
+                                                                                                           "color":  "red"
+                                                                                                       }
+                                                                                             },
+                                                                                 "type":  "value"
+                                                                             }
+                                                                         ]
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "id":  1,
+                       "gridPos":  {
+                                       "y":  0,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  0
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "title":  "Service Availability",
+                       "targets":  [
+                                       {
+                                           "instant":  true,
+                                           "legendFormat":  "{{job}}",
+                                           "expr":  "up{job=~\"carebridge-.*\"}",
+                                           "refId":  "A",
+                                           "range":  false
+                                       }
+                                   ],
+                       "type":  "stat",
+                       "options":  {
+                                       "textMode":  "value_and_name",
+                                       "colorMode":  "value",
+                                       "graphMode":  "none"
+                                   }
+                   },
+                   {
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "reqps"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "id":  2,
+                       "gridPos":  {
+                                       "y":  0,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  12
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "title":  "HTTP Requests per Second",
+                       "targets":  [
+                                       {
+                                           "instant":  false,
+                                           "legendFormat":  "{{job}}",
+                                           "expr":  "sum by (job) (rate(http_server_requests_seconds_count[5m]))",
+                                           "refId":  "A",
+                                           "range":  true
+                                       }
+                                   ],
+                       "type":  "timeseries",
+                       "options":  {
+
+                                   }
+                   },
+                   {
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "s"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "id":  3,
+                       "gridPos":  {
+                                       "y":  8,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  0
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "title":  "Average HTTP Response Time",
+                       "targets":  [
+                                       {
+                                           "instant":  false,
+                                           "legendFormat":  "{{job}}",
+                                           "expr":  "sum by (job) (rate(http_server_requests_seconds_sum[5m])) / sum by (job) (rate(http_server_requests_seconds_count[5m]))",
+                                           "refId":  "A",
+                                           "range":  true
+                                       }
+                                   ],
+                       "type":  "timeseries",
+                       "options":  {
+
+                                   }
+                   },
+                   {
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "reqps"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "id":  4,
+                       "gridPos":  {
+                                       "y":  8,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  12
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "title":  "HTTP 5xx Errors per Second",
+                       "targets":  [
+                                       {
+                                           "instant":  false,
+                                           "legendFormat":  "{{job}}",
+                                           "expr":  "sum by (job) (rate(http_server_requests_seconds_count{status=~\"5..\"}[5m])) or (0 * sum by (job) (rate(http_server_requests_seconds_count[5m])))",
+                                           "refId":  "A",
+                                           "range":  true
+                                       }
+                                   ],
+                       "type":  "timeseries",
+                       "options":  {
+
+                                   }
+                   },
+                   {
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "percentunit"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "id":  5,
+                       "gridPos":  {
+                                       "y":  16,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  0
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "title":  "Process CPU Usage",
+                       "targets":  [
+                                       {
+                                           "instant":  false,
+                                           "legendFormat":  "{{job}}",
+                                           "expr":  "process_cpu_usage{job=~\"carebridge-.*\"}",
+                                           "refId":  "A",
+                                           "range":  true
+                                       }
+                                   ],
+                       "type":  "timeseries",
+                       "options":  {
+
+                                   }
+                   },
+                   {
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "bytes"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "id":  6,
+                       "gridPos":  {
+                                       "y":  16,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  12
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "title":  "JVM Heap Memory",
+                       "targets":  [
+                                       {
+                                           "instant":  false,
+                                           "legendFormat":  "{{job}}",
+                                           "expr":  "sum by (job) (jvm_memory_used_bytes{area=\"heap\"})",
+                                           "refId":  "A",
+                                           "range":  true
+                                       }
+                                   ],
+                       "type":  "timeseries",
+                       "options":  {
+
+                                   }
+                   },
+                   {
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "none"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "id":  7,
+                       "gridPos":  {
+                                       "y":  24,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  0
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "title":  "Active Database Connections",
+                       "targets":  [
+                                       {
+                                           "instant":  false,
+                                           "legendFormat":  "{{job}}",
+                                           "expr":  "sum by (job) (agroal_active_count)",
+                                           "refId":  "A",
+                                           "range":  true
+                                       }
+                                   ],
+                       "type":  "timeseries",
+                       "options":  {
+
+                                   }
+                   },
+                   {
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "none"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "id":  8,
+                       "gridPos":  {
+                                       "y":  24,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  12
+                                   },
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "title":  "Live JVM Threads",
+                       "targets":  [
+                                       {
+                                           "instant":  false,
+                                           "legendFormat":  "{{job}}",
+                                           "expr":  "jvm_threads_live_threads{job=~\"carebridge-.*\"}",
+                                           "refId":  "A",
+                                           "range":  true
+                                       }
+                                   ],
+                       "type":  "timeseries",
+                       "options":  {
+
+                                   }
+                   }
+               ],
+    "tags":  [
+                 "carebridge",
+                 "microservices",
+                 "quarkus",
+                 "prometheus"
+             ],
+    "editable":  true,
+    "timezone":  "browser",
+    "time":  {
+                 "to":  "now",
+                 "from":  "now-30m"
+             },
+    "refresh":  "15s",
+    "title":  "CareBridge - Distributed System Monitoring",
+    "uid":  "carebridge-monitoring"
+}
