@@ -1,0 +1,161 @@
+services:
+  api-db:
+    image: postgres:18.4
+    environment:
+      POSTGRES_DB: carebridge_db
+      POSTGRES_USER: carebridge_user
+      POSTGRES_PASSWORD: ${FULL_API_DB_PASSWORD:?Required}
+    volumes:
+      - api_db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U carebridge_user -d carebridge_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  notification-db:
+    image: postgres:18.4
+    environment:
+      POSTGRES_DB: carebridge_notification_db
+      POSTGRES_USER: carebridge_notification_user
+      POSTGRES_PASSWORD: ${FULL_NOTIFICATION_DB_PASSWORD:?Required}
+    volumes:
+      - notification_db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U carebridge_notification_user -d carebridge_notification_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  audit-db:
+    image: postgres:18.4
+    environment:
+      POSTGRES_DB: carebridge_audit_db
+      POSTGRES_USER: carebridge_audit_user
+      POSTGRES_PASSWORD: ${FULL_AUDIT_DB_PASSWORD:?Required}
+    volumes:
+      - audit_db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U carebridge_audit_user -d carebridge_audit_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4.2.9-management
+    environment:
+      RABBITMQ_DEFAULT_USER: carebridge
+      RABBITMQ_DEFAULT_PASS: ${FULL_RABBITMQ_PASSWORD:?Required}
+    ports:
+      - "127.0.0.1:15674:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ./infrastructure/rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/90-carebridge.conf:ro
+      - ./infrastructure/rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+      - ./infrastructure/rabbitmq/init.sh:/etc/rabbitmq/init.sh:ro
+      - ./infrastructure/rabbitmq/healthcheck.sh:/etc/rabbitmq/healthcheck.sh:ro
+    post_start:
+      - command: /bin/sh /etc/rabbitmq/init.sh
+        user: rabbitmq
+    healthcheck:
+      test: ["CMD", "gosu", "rabbitmq", "/bin/sh", "/etc/rabbitmq/healthcheck.sh"]
+      interval: 10s
+      timeout: 20s
+      retries: 12
+      start_period: 60s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.0
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_HOSTNAME: http://localhost:8280
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${FULL_KEYCLOAK_ADMIN_PASSWORD:?Required}
+    ports:
+      - "127.0.0.1:8280:8080"
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+      - ./infrastructure/keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /realms/carebridge/.well-known/openid-configuration HTTP/1.1\r\nHost: localhost:8280\r\nConnection: close\r\n\r\n' >&3 && head -n 1 <&3 | grep -q '200'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  api:
+    image: carebridge-api:2.0
+    ports:
+      - "127.0.0.1:8181:8080"
+    environment:
+      QUARKUS_HTTP_HOST: 0.0.0.0
+      QUARKUS_DATASOURCE_USERNAME: carebridge_user
+      QUARKUS_DATASOURCE_PASSWORD: ${FULL_API_DB_PASSWORD:?Required}
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://api-db:5432/carebridge_db
+      QUARKUS_OIDC_AUTH_SERVER_URL: http://keycloak:8080/realms/carebridge
+      QUARKUS_HTTP_CORS_ORIGINS: http://localhost:5174
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: carebridge
+      RABBITMQ_PASSWORD: ${FULL_RABBITMQ_PASSWORD:?Required}
+      OUTBOX_PUBLISHER_ENABLED: "true"
+    depends_on:
+      api-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
+  notification:
+    image: carebridge-notification-service:2.0
+    ports:
+      - "127.0.0.1:8182:8081"
+    environment:
+      NOTIFICATION_HTTP_HOST: 0.0.0.0
+      NOTIFICATION_HTTP_PORT: 8081
+      NOTIFICATION_DB_USER: carebridge_notification_user
+      NOTIFICATION_DB_PASSWORD: ${FULL_NOTIFICATION_DB_PASSWORD:?Required}
+      NOTIFICATION_DB_URL: jdbc:postgresql://notification-db:5432/carebridge_notification_db
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: carebridge
+      RABBITMQ_PASSWORD: ${FULL_RABBITMQ_PASSWORD:?Required}
+      NOTIFICATION_CONSUMER_ENABLED: "true"
+      NOTIFICATION_SCHEDULER_ENABLED: "true"
+    depends_on:
+      notification-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  audit:
+    image: carebridge-audit-service:2.0
+    ports:
+      - "127.0.0.1:8183:8082"
+    environment:
+      AUDIT_HTTP_HOST: 0.0.0.0
+      AUDIT_HTTP_PORT: 8082
+      AUDIT_DB_USER: carebridge_audit_user
+      AUDIT_DB_PASSWORD: ${FULL_AUDIT_DB_PASSWORD:?Required}
+      AUDIT_DB_URL: jdbc:postgresql://audit-db:5432/carebridge_audit_db
+      OIDC_AUTH_SERVER_URL: http://keycloak:8080/realms/carebridge
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: carebridge
+      RABBITMQ_PASSWORD: ${FULL_RABBITMQ_PASSWORD:?Required}
+      AUDIT_CONSUMER_ENABLED: "true"
+      AUDIT_SCHEDULER_ENABLED: "true"
+    depends_on:
+      audit-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
+
+volumes:
+  api_db_data:
+  notification_db_data:
+  audit_db_data:
+  rabbitmq_data:
+  keycloak_data:

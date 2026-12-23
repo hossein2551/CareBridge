@@ -1,0 +1,138 @@
+name: Authenticated E2E CI
+
+on:
+  push:
+    branches:
+      - main
+      - feature/carebridge-v2
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  authenticated-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Generate isolated test credentials
+        run: |
+          foreach ($name in @(
+              "FULL_API_DB_PASSWORD",
+              "FULL_NOTIFICATION_DB_PASSWORD",
+              "FULL_AUDIT_DB_PASSWORD",
+              "FULL_RABBITMQ_PASSWORD",
+              "FULL_KEYCLOAK_ADMIN_PASSWORD"
+          )) {
+              $value = [Guid]::NewGuid().ToString("N")
+              Write-Host "::add-mask::$value"
+              "$name=$value" >> $env:GITHUB_ENV
+          }
+
+      - name: Package and build backend images
+        run: |
+          foreach ($service in @(
+              "carebridge-api",
+              "carebridge-notification-service",
+              "carebridge-audit-service"
+          )) {
+              Push-Location $service
+              try {
+                  mvn -B package "-DskipTests" "-DskipITs=true"
+                  if ($LASTEXITCODE -ne 0) {
+                      throw "Packaging failed: $service"
+                  }
+              }
+              finally {
+                  Pop-Location
+              }
+
+              docker build -f "$service/src/main/docker/Dockerfile.jvm" -t "${service}:2.0" $service
+
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Docker build failed: $service"
+              }
+          }
+
+      - name: Start infrastructure
+        run: |
+          docker compose -p carebridge-full -f docker-compose.full.yml up -d --wait --wait-timeout 240 api-db notification-db audit-db rabbitmq keycloak
+          if ($LASTEXITCODE -ne 0) {
+              throw "Infrastructure startup failed"
+          }
+
+      - name: Configure authentication
+        run: |
+          & ./scripts/setup-e2e-auth.ps1
+
+          if (-not $env:FULL_E2E_CLIENT_SECRET) {
+              throw "E2E client secret missing"
+          }
+
+          Write-Host "::add-mask::$env:FULL_E2E_CLIENT_SECRET"
+          "FULL_E2E_CLIENT_SECRET=$env:FULL_E2E_CLIENT_SECRET" >> $env:GITHUB_ENV
+
+      - name: Start backend services
+        run: |
+          docker compose -p carebridge-full -f docker-compose.full.yml up -d api notification audit
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Backend startup failed"
+          }
+
+          foreach ($port in @(8181, 8182, 8183)) {
+              $ready = $false
+
+              for ($i = 0; $i -lt 90; $i++) {
+                  try {
+                      $response = Invoke-WebRequest -Uri "http://localhost:$port/q/metrics" -TimeoutSec 5
+
+                      if ($response.StatusCode -eq 200) {
+                          $ready = $true
+                          break
+                      }
+                  }
+                  catch {
+                      Start-Sleep -Seconds 2
+                  }
+              }
+
+              if (-not $ready) {
+                  throw "Service on port $port failed to start"
+              }
+
+              Write-Host "Service on port $port READY"
+          }
+
+      - name: Run authenticated end-to-end tests
+        run: |
+          & ./scripts/run-e2e.ps1
+
+      - name: Collect diagnostics on failure
+        if: failure()
+        run: |
+          docker compose -p carebridge-full -f docker-compose.full.yml ps
+          docker compose -p carebridge-full -f docker-compose.full.yml logs --no-color --tail 150
+
+      - name: Clean up test environment
+        if: always()
+        run: |
+          docker compose -p carebridge-full -f docker-compose.full.yml down -v --remove-orphans
