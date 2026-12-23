@@ -737,3 +737,16 @@ transfer under every broker failure. Replay follows at-least-once delivery
 semantics and may produce duplicates during interrupted acknowledgements.
 Replaying an unchanged invalid message may return it to the dead-letter queue.
 HTTP authorization tests use simulated identities rather than live Keycloak tokens.
+
+## HL7 FHIR R4 Integration
+
+CareBridge exposes authenticated, read-only FHIR R4
+Patient, Organization and Appointment resources.
+
+The integration includes UTC timestamp conversion,
+database-level appointment overlap protection,
+concurrent booking protection and automated
+authenticated end-to-end verification.
+
+See [FHIR integration documentation](docs/fhir-integration.md)
+for supported endpoints, security, verification and limitations.

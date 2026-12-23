@@ -42,13 +42,89 @@ public class AppointmentService {
     @Inject
     OutboxService outboxService;
 
+    private String resolveTimeZone(AppointmentRequest request) {
+        String configuredZone =
+            org.eclipse.microprofile.config.ConfigProvider
+                .getConfig()
+                .getOptionalValue(
+                    "carebridge.appointment.default-time-zone",
+                    String.class
+                )
+                .orElse("Europe/Stockholm");
+
+        String requestedZone = request.appointmentTimeZone();
+
+        if (requestedZone != null &&
+                !configuredZone.equals(requestedZone)) {
+            throw new BadRequestException(
+                "Appointment must use the configured time zone"
+            );
+        }
+
+        return configuredZone;
+    }
+
+    private void validateTimeDetails(AppointmentRequest request) {
+        if (request.appointmentEndTime() == null) {
+            if (request.appointmentTimeZone() != null) {
+                throw new BadRequestException(
+                    "End time is required when a time zone is supplied"
+                );
+            }
+            return;
+        }
+
+        if (!request.appointmentEndTime()
+                .isAfter(request.appointmentTime())) {
+            throw new BadRequestException(
+                "End time must be after start time"
+            );
+        }
+
+        java.time.ZoneId zone;
+
+        try {
+            zone = java.time.ZoneId.of(resolveTimeZone(request));
+        } catch (java.time.DateTimeException e) {
+            throw new BadRequestException("Invalid time zone");
+        }
+
+        var rules = zone.getRules();
+
+        var startOffsets = rules.getValidOffsets(
+            request.appointmentTime()
+        );
+
+        var endOffsets = rules.getValidOffsets(
+            request.appointmentEndTime()
+        );
+
+        if (startOffsets.size() != 1 || endOffsets.size() != 1) {
+            throw new BadRequestException(
+                "Ambiguous or nonexistent local appointment time"
+            );
+        }
+
+        var start = request.appointmentTime()
+            .toInstant(startOffsets.get(0));
+
+        var end = request.appointmentEndTime()
+            .toInstant(endOffsets.get(0));
+
+        if (!end.isAfter(start)) {
+            throw new BadRequestException(
+                "End instant must be after start instant"
+            );
+        }
+    }
+
     private AppointmentResponse toResponse(AppointmentEntity entity) {
         return new AppointmentResponse(
             entity.id,
             entity.patient.id,
             entity.healthcareUnit.id,
             entity.appointmentTime,
-            entity.status
+            entity.status, entity.appointmentEndTime, entity.appointmentTimeZone
         );
     }
 
@@ -151,7 +227,14 @@ public class AppointmentService {
                 SQLException next = sqlException;
 
                 while (next != null) {
-                    if ("23505".equals(next.getSQLState())
+                    if ("23P01".equals(next.getSQLState())
+                        && next.getMessage() != null
+                        && next.getMessage().contains(
+                            "ex_appointments_scheduled_unit_overlap")) {
+                    return true;
+                }
+
+                if ("23505".equals(next.getSQLState())
                             && next.getMessage() != null
                             && next.getMessage().contains(DOUBLE_BOOKING_INDEX)) {
                         return true;
@@ -230,6 +313,7 @@ public class AppointmentService {
 
     @Transactional
     public AppointmentResponse createAppointment(AppointmentRequest request) {
+        validateTimeDetails(request);
         PatientEntity patient = PatientEntity.findById(request.patientId());
 
         if (patient == null) {
@@ -237,7 +321,7 @@ public class AppointmentService {
         }
 
         HealthcareUnitEntity unit =
-            HealthcareUnitEntity.findById(request.healthcareUnitId());
+            HealthcareUnitEntity.findById(request.healthcareUnitId(), jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
 
         if (unit == null) {
             throw new NotFoundException("Healthcare unit not found");
@@ -268,6 +352,11 @@ public class AppointmentService {
         appointment.patient = patient;
         appointment.healthcareUnit = unit;
         appointment.appointmentTime = request.appointmentTime();
+        appointment.appointmentEndTime = request.appointmentEndTime();
+        appointment.appointmentTimeZone =
+            request.appointmentEndTime() == null
+                ? null
+                : resolveTimeZone(request);
         appointment.status = AppointmentStatus.SCHEDULED;
 
         try {

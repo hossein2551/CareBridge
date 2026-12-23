@@ -51,10 +51,15 @@ $patient = Post-Json "patients" @{
     healthcareUnitId = $unit.id
 }
 
+$start = (Get-Date).Date.AddDays(7).AddHours(10)
+$end = $start.AddMinutes(30)
+
 $appointment = Post-Json "appointments" @{
     patientId = $patient.id
     healthcareUnitId = $unit.id
-    appointmentTime = (Get-Date).AddDays(7).ToString("yyyy-MM-ddTHH:mm:ss")
+    appointmentTime = $start.ToString("yyyy-MM-ddTHH:mm:ss")
+    appointmentEndTime = $end.ToString("yyyy-MM-ddTHH:mm:ss")
+    appointmentTimeZone = "Europe/Stockholm"
 }
 
 $id = $appointment.id
@@ -130,4 +135,120 @@ catch {
 }
 
 Write-Host "Anonymous access rejected: PASSED"
+
+$fhir = "http://localhost:8181/fhir"
+
+$fhirHeaders = @{
+    Authorization = "Bearer $token"
+    Accept = "application/fhir+json"
+}
+
+$fhirPatient = Invoke-RestMethod `
+    -Uri "$fhir/Patient/$($patient.id)" `
+    -Headers $fhirHeaders
+
+if ($fhirPatient.resourceType -ne "Patient" -or
+    $fhirPatient.id -ne "$($patient.id)" -or
+    $fhirPatient.name[0].family -ne "Patient-$suffix" -or
+    $fhirPatient.name[0].given[0] -ne "Synthetic" -or
+    $fhirPatient.birthDate -ne "2000" -or
+    $fhirPatient.managingOrganization.reference -ne "Organization/$($unit.id)") {
+    throw "FHIR Patient verification failed"
+}
+
+Write-Host "FHIR Patient: PASSED"
+
+$fhirOrganization = Invoke-RestMethod `
+    -Uri "$fhir/Organization/$($unit.id)" `
+    -Headers $fhirHeaders
+
+if ($fhirOrganization.resourceType -ne "Organization" -or
+    $fhirOrganization.id -ne "$($unit.id)" -or
+    $fhirOrganization.name -ne "E2E Unit $suffix" -or
+    $fhirOrganization.identifier[0].value -ne "E2E-$suffix" -or
+    $fhirOrganization.address[0].city -ne "Kalmar") {
+    throw "FHIR Organization verification failed"
+}
+
+Write-Host "FHIR Organization: PASSED"
+
+$fhirAppointment = Invoke-RestMethod `
+    -Uri "$fhir/Appointment/$id" `
+    -Headers $fhirHeaders
+
+try {
+    $zone = [TimeZoneInfo]::FindSystemTimeZoneById("Europe/Stockholm")
+}
+catch {
+    $zone = [TimeZoneInfo]::FindSystemTimeZoneById("W. Europe Standard Time")
+}
+
+$expectedStart = [TimeZoneInfo]::ConvertTimeToUtc(
+    [DateTime]::SpecifyKind($start, [DateTimeKind]::Unspecified),
+    $zone
+)
+
+$expectedEnd = [TimeZoneInfo]::ConvertTimeToUtc(
+    [DateTime]::SpecifyKind($end, [DateTimeKind]::Unspecified),
+    $zone
+)
+
+if ($fhirAppointment.resourceType -ne "Appointment" -or
+    $fhirAppointment.id -ne "$id" -or
+    $fhirAppointment.status -ne "booked" -or
+    $fhirAppointment.participant[0].actor.reference -ne "Patient/$($patient.id)" -or
+    $fhirAppointment.supportingInformation[0].reference -ne "Organization/$($unit.id)" -or
+    ([DateTimeOffset]$fhirAppointment.start).UtcDateTime -ne $expectedStart -or
+    ([DateTimeOffset]$fhirAppointment.end).UtcDateTime -ne $expectedEnd) {
+    throw "FHIR Appointment verification failed"
+}
+
+Write-Host "FHIR Appointment and UTC conversion: PASSED"
+
+$metadata = Invoke-RestMethod `
+    -Uri "$fhir/metadata" `
+    -Headers @{ Accept = "application/fhir+json" }
+
+if ($metadata.resourceType -ne "CapabilityStatement" -or
+    $metadata.fhirVersion -ne "4.0.1" -or
+    $metadata.kind -ne "capability" -or
+    $metadata.rest[0].mode -ne "server") {
+    throw "FHIR CapabilityStatement verification failed"
+}
+
+foreach ($type in @("Patient", "Organization", "Appointment")) {
+
+    $resource = @(
+        $metadata.rest[0].resource |
+        Where-Object { $_.type -eq $type }
+    )
+
+    if ($resource.Count -ne 1 -or
+        $resource[0].interaction.code -notcontains "read") {
+        throw "FHIR metadata missing read capability: $type"
+    }
+}
+
+Write-Host "FHIR CapabilityStatement: PASSED"
+
+foreach ($resourcePath in @(
+    "Patient/$($patient.id)",
+    "Organization/$($unit.id)",
+    "Appointment/$id"
+)) {
+    try {
+        Invoke-RestMethod -Uri "$fhir/$resourcePath" | Out-Null
+        throw "Anonymous FHIR request unexpectedly succeeded"
+    }
+    catch {
+        if (-not $_.Exception.Response -or
+            [int]$_.Exception.Response.StatusCode -ne 401) {
+            throw
+        }
+    }
+}
+
+Write-Host "FHIR anonymous access rejected: PASSED"
+Write-Host "ALL FHIR E2E TESTS PASSED" -ForegroundColor Green
+
 Write-Host "ALL AUTHENTICATED E2E TESTS PASSED" -ForegroundColor Green
