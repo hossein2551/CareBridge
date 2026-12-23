@@ -81,6 +81,11 @@ jobs:
             -p 127.0.0.1:15673:15672 \
             -e RABBITMQ_DEFAULT_USER="$RABBITMQ_USER" \
             -e RABBITMQ_DEFAULT_PASS="$RABBITMQ_PASSWORD" \
+            --health-cmd "gosu rabbitmq sh /tmp/healthcheck.sh" \
+            --health-interval 5s \
+            --health-timeout 15s \
+            --health-retries 12 \
+            --health-start-period 30s \
             rabbitmq:4.2.9-management
 
           ready=false
@@ -110,6 +115,17 @@ jobs:
 
           docker exec --user rabbitmq "$broker" sh /tmp/init.sh
           docker exec --user rabbitmq "$broker" sh /tmp/healthcheck.sh
+
+          for attempt in $(seq 1 60); do
+            if [ "$(docker inspect -f '{{.State.Health.Status}}' "$broker")" = "healthy" ]; then
+              exit 0
+            fi
+            sleep 3
+          done
+
+          docker inspect "$broker"
+          docker logs "$broker"
+          exit 1
 
       - name: Start Keycloak
         if: matrix.service != 'carebridge-notification-service'
