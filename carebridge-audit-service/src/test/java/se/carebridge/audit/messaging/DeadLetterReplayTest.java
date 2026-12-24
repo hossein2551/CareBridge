@@ -39,6 +39,12 @@ class DeadLetterReplayTest {
 
         if (validHeaders) {
             builder.headers(Map.of(
+                "x-first-death-queue", "carebridge.audit",
+                "x-last-death-queue", "carebridge.audit",
+                "x-first-death-reason", "rejected",
+                "x-last-death-reason", "rejected",
+                "event-version", "1",
+                "correlation-id", "synthetic-correlation",
                 "x-death", List.of(Map.of(
                     "queue", "carebridge.audit",
                     "routing-keys", List.of("appointment.created")
@@ -135,4 +141,56 @@ class DeadLetterReplayTest {
         assertNotNull(roles);
         assertArrayEquals(new String[]{"ADMIN"}, roles.value());
     }
+
+    @Test
+    void shouldRemoveBrokerHeadersAndPreserveEventMetadata()
+            throws Exception {
+
+        GetResponse original = message(true);
+
+        when(channel.basicGet("carebridge.audit.dlq", false))
+            .thenReturn(original);
+
+        var properties = org.mockito.ArgumentCaptor.forClass(
+            AMQP.BasicProperties.class
+        );
+
+        try (var response = resource.replay("audit")) {
+            assertEquals(200, response.getStatus());
+        }
+
+        var order = inOrder(channel);
+
+        order.verify(channel).basicPublish(
+            eq("carebridge.replay.audit"),
+            eq("appointment.created"),
+            eq(true),
+            properties.capture(),
+            org.mockito.AdditionalMatchers.aryEq(original.getBody())
+        );
+
+        order.verify(channel).waitForConfirmsOrDie(5000);
+        order.verify(channel).basicAck(42L, false);
+
+        var published = properties.getValue();
+        var headers = published.getHeaders();
+
+        assertEquals("synthetic-event", published.getMessageId());
+        assertEquals(2, published.getDeliveryMode());
+        assertNull(published.getExpiration());
+
+        assertEquals("1", headers.get("event-version"));
+        assertEquals("synthetic-correlation",
+            headers.get("correlation-id"));
+
+        assertFalse(headers.keySet().stream().anyMatch(key ->
+            key.equals("x-death") ||
+            key.startsWith("x-first-death-") ||
+            key.startsWith("x-last-death-")
+        ));
+
+        assertTrue(original.getProps().getHeaders()
+            .containsKey("x-death"));
+    }
+
 }

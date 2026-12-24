@@ -17,7 +17,7 @@ import org.jboss.logging.Logger;
 
 import java.util.Map;
 import java.util.List;
-import java.util.List;
+import java.util.HashMap;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -97,8 +97,21 @@ public class DeadLetterReplayResource {
             long deliveryTag =
                 message.getEnvelope().getDeliveryTag();
 
+            Map<String, Object> headers = new HashMap<>();
+
+            if (message.getProps().getHeaders() != null) {
+                headers.putAll(message.getProps().getHeaders());
+            }
+
+            headers.keySet().removeIf(key ->
+                key.equals("x-death") ||
+                key.startsWith("x-first-death-") ||
+                key.startsWith("x-last-death-")
+            );
+
             AMQP.BasicProperties properties =
                 message.getProps().builder()
+                    .headers(headers)
                     .deliveryMode(2)
                     .expiration(null)
                     .build();

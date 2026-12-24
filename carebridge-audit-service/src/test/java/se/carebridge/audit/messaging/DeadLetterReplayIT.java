@@ -72,6 +72,10 @@ class DeadLetterReplayIT {
                     new AMQP.BasicProperties.Builder()
                         .messageId(messageId)
                         .contentType("application/json")
+                        .headers(java.util.Map.of(
+                            "event-version", "1",
+                            "correlation-id", messageId
+                        ))
                         .deliveryMode(2)
                         .build(),
                     body
@@ -130,6 +134,22 @@ class DeadLetterReplayIT {
                     replayed.getEnvelope().getRoutingKey());
 
                 assertArrayEquals(body, replayed.getBody());
+
+                var headers = replayed.getProps().getHeaders();
+
+                assertNotNull(headers);
+
+                assertEquals("1",
+                    String.valueOf(headers.get("event-version")));
+
+                assertEquals(messageId,
+                    String.valueOf(headers.get("correlation-id")));
+
+                assertFalse(headers.keySet().stream().anyMatch(key ->
+                    key.equals("x-death") ||
+                    key.startsWith("x-first-death-") ||
+                    key.startsWith("x-last-death-")
+                ));
 
                 channel.basicAck(
                     replayed.getEnvelope().getDeliveryTag(),
