@@ -1,0 +1,164 @@
+name: CareBridge Continuous Delivery
+
+on:
+  push:
+    branches: [main, feature/carebridge-v2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: carebridge-cd-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-ci:
+    name: Verify all CI workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+      actions: read
+
+    steps:
+      - name: Require successful CI for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          workflows=(
+            backend-ci.yml
+            frontend-ci.yml
+            e2e-ci.yml
+          )
+
+          for attempt in $(seq 1 120); do
+            all_passed=true
+
+            for workflow in "${workflows[@]}"; do
+              result=$(gh run list \
+                --workflow "$workflow" \
+                --commit "$COMMIT_SHA" \
+                --event push \
+                --limit 1 \
+                --json status,conclusion)
+
+              status=$(jq -r '.[0].status // "missing"' <<< "$result")
+              conclusion=$(jq -r '.[0].conclusion // ""' <<< "$result")
+
+              echo "$workflow: $status $conclusion"
+
+              if [[ "$status" == "completed" ]]; then
+                if [[ "$conclusion" != "success" ]]; then
+                  echo "::error::$workflow did not pass"
+                  exit 1
+                fi
+              else
+                all_passed=false
+              fi
+            done
+
+            if [[ "$all_passed" == "true" ]]; then
+              echo "All CI workflows passed"
+              exit 0
+            fi
+
+            sleep 10
+          done
+
+          echo "::error::Timed out waiting for CI"
+          exit 1
+
+  publish-images:
+    name: Publish ${{ matrix.service }}
+    needs: verify-ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+      packages: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - carebridge-api
+          - carebridge-notification-service
+          - carebridge-audit-service
+          - carebridge-web
+
+    steps:
+      - name: Checkout verified commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Java 21
+        if: matrix.service != 'carebridge-web'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Package backend application
+        if: matrix.service != 'carebridge-web'
+        working-directory: ${{ matrix.service }}
+        run: mvn -B package -DskipTests -DskipITs=true
+
+      - name: Build Docker image
+        env:
+          SERVICE: ${{ matrix.service }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          image="ghcr.io/$owner/$SERVICE"
+          tag="sha-$GITHUB_SHA"
+
+          if [[ "$SERVICE" == "carebridge-web" ]]; then
+            dockerfile="$SERVICE/Dockerfile"
+          else
+            dockerfile="$SERVICE/src/main/docker/Dockerfile.jvm"
+          fi
+
+          docker build \
+            --file "$dockerfile" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$image:$tag" \
+            "$SERVICE"
+
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          echo "IMAGE_TAG=$tag" >> "$GITHUB_ENV"
+
+      - name: Authenticate to GHCR
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io \
+            --username "$GITHUB_ACTOR" \
+            --password-stdin
+
+      - name: Publish versioned image
+        run: |
+          docker push "$IMAGE:$IMAGE_TAG"
+
+          echo "### Published container" >> "$GITHUB_STEP_SUMMARY"
+          echo "$IMAGE:$IMAGE_TAG" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify published image
+        run: docker manifest inspect "$IMAGE:$IMAGE_TAG"
+
+      - name: Logout
+        if: always()
+        run: docker logout ghcr.io
