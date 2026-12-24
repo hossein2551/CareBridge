@@ -758,3 +758,8 @@ with a single PowerShell startup command.
 
 See the [Full Docker Environment guide](docs/docker-environment.md)
 for installation, authentication, monitoring and verification.
+
+
+## Continuous Delivery
+
+See [Continuous Delivery](docs/continuous-delivery.md) for automated container publication and release verification.

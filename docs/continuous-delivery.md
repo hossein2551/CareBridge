@@ -1,0 +1,66 @@
+# Continuous Delivery
+
+CareBridge uses GitHub Actions and GitHub Container Registry
+(GHCR) for automated container delivery.
+
+## Quality gates
+
+Before publishing images, the delivery workflow requires
+successful results for the same Git commit from:
+
+- CareBridge Backend CI
+- CareBridge Frontend CI
+- Authenticated E2E CI
+
+## Published images
+
+- ghcr.io/hossein2551/carebridge-api
+- ghcr.io/hossein2551/carebridge-notification-service
+- ghcr.io/hossein2551/carebridge-audit-service
+- ghcr.io/hossein2551/carebridge-web
+
+Each image is tagged with sha-<full-commit-sha> and includes
+OCI source and revision labels.
+
+Authentication during publication uses GITHUB_TOKEN.
+
+## Running a published version
+
+Initialize the local environment using scripts/start-full.ps1.
+
+Load the local FULL_* environment variables from
+.env.full.local into the current PowerShell session.
+
+Set CAREBRIDGE_IMAGE_TAG to a successfully published version.
+
+Run:
+
+    docker compose -p carebridge-full -f docker-compose.full.yml -f docker-compose.release.yml pull api notification audit web
+
+    docker compose -p carebridge-full -f docker-compose.full.yml -f docker-compose.release.yml up -d --no-build api notification audit web
+
+Existing database volumes are preserved.
+
+## Verification
+
+The published version was verified through:
+
+- Successful backend, frontend and authenticated E2E CI.
+- Successful publication of all four container images.
+- Anonymous registry manifest access.
+- Download and startup of published images.
+- Authenticated end-to-end event processing.
+- HL7 FHIR integration checks.
+- Frontend HTTP availability.
+
+## Limitations
+
+This pipeline implements continuous delivery, not automatic
+deployment to an external production environment.
+
+The frontend image uses local development endpoint URLs.
+Commit-based tags identify source revisions but are not
+registry-enforced immutable tags.
+
+The environment uses synthetic healthcare data and is not
+intended for clinical production use.

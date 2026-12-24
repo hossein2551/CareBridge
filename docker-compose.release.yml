@@ -1,0 +1,12 @@
+services:
+  api:
+    image: ghcr.io/hossein2551/carebridge-api:${CAREBRIDGE_IMAGE_TAG:?Required}
+
+  notification:
+    image: ghcr.io/hossein2551/carebridge-notification-service:${CAREBRIDGE_IMAGE_TAG:?Required}
+
+  audit:
+    image: ghcr.io/hossein2551/carebridge-audit-service:${CAREBRIDGE_IMAGE_TAG:?Required}
+
+  web:
+    image: ghcr.io/hossein2551/carebridge-web:${CAREBRIDGE_IMAGE_TAG:?Required}
