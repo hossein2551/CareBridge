@@ -750,3 +750,11 @@ authenticated end-to-end verification.
 
 See [FHIR integration documentation](docs/fhir-integration.md)
 for supported endpoints, security, verification and limitations.
+
+## Complete Docker Environment
+
+CareBridge supports a complete 11-container environment
+with a single PowerShell startup command.
+
+See the [Full Docker Environment guide](docs/docker-environment.md)
+for installation, authentication, monitoring and verification.

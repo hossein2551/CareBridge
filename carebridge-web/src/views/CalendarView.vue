@@ -226,6 +226,21 @@
     return value.slice(11,16);
   }
 
+  function getAppointmentInterval(appointment: Appointment): string {
+    const start = getAppointmentTime(appointment.appointmentTime);
+    const end = appointment.appointmentEndTime;
+
+    if (!end) return start;
+
+    const endTime = getAppointmentTime(end);
+
+    if (end.slice(0, 10) !== appointment.appointmentTime.slice(0, 10)) {
+      return `${start} - ${end.slice(0, 10)} ${endTime}`;
+    }
+
+    return `${start} - ${endTime}`;
+  }
+
   function getStatusLabel(status: AppointmentStatus): string {
     switch(status) {
       case "SCHEDULED":
@@ -408,7 +423,7 @@
             @click="openAppointmentDetails(appointment)" @keydown.enter="openAppointmentDetails(appointment)"
             @keydown.space.prevent="openAppointmentDetails(appointment)">
             <strong class="appointment-time">
-              {{ getAppointmentTime(appointment.appointmentTime) }}
+              {{ getAppointmentInterval(appointment) }}
             </strong>
 
             <span class="patient-name">
@@ -455,8 +470,8 @@
         </p>
 
         <p>
-          <strong>Time:</strong>
-          {{ getAppointmentTime(selectedAppointment.appointmentTime) }}
+          <strong>Time (Europe/Stockholm):</strong>
+          {{ getAppointmentInterval(selectedAppointment) }}
         </p>
 
         <p>

@@ -1,7 +1,7 @@
 
 import { keycloak } from "../auth/keycloak";
 
-const API_URL = "http://localhost:8080";
+const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8080";
 
 export type AppointmentStatus =
   | "SCHEDULED"
@@ -13,6 +13,8 @@ export interface Appointment {
   patientId: number;
   healthcareUnitId: number;
   appointmentTime: string;
+  appointmentEndTime?: string | null;
+  appointmentTimeZone?: string | null;
   status: AppointmentStatus;
 }
 
@@ -20,6 +22,8 @@ export interface AppointmentRequest {
   patientId: number;
   healthcareUnitId: number;
   appointmentTime: string;
+  appointmentEndTime?: string | null;
+  appointmentTimeZone?: string | null;
 }
 
 export interface AppointmentPage {

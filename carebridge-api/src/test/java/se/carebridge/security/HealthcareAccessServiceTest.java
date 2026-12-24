@@ -7,18 +7,20 @@ import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 
 import jakarta.inject.Inject;
-import jakarta.ws.rs.core.MediaType;
+
 
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import se.carebridge.healthcare.HealthcareUnitTestCleanup;
+import se.carebridge.healthcare.HealthcareUnitService;
+import se.carebridge.healthcare.dto.HealthcareUnitRequest;
 
 import java.util.UUID;
 
-import static io.restassured.RestAssured.given;
-import static org.hamcrest.Matchers.is;
+
+
 import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
@@ -26,6 +28,9 @@ public class HealthcareAccessServiceTest {
 
   @Inject
   HealthcareAccessService accessService;
+
+  @Inject
+  HealthcareUnitService healthcareUnitService;
 
   @Inject
   StaffHealthcareUnitTestData testData;
@@ -116,29 +121,23 @@ public class HealthcareAccessServiceTest {
     // Create a fictional healthcare unit.
     String unique = UUID.randomUUID().toString();
 
-    testUnitId = given()
-        .contentType(MediaType.APPLICATION_JSON)
-        .body("""
-            {
-              "name": "Security Test Unit",
-              "city": "Kalmar",
-              "organizationCode": "SEC-%s"
-            }
-            """.formatted(unique))
-        .when()
-        .post("/api/healthcare-units")
-        .then()
-        .statusCode(201)
-        .extract()
-        .jsonPath()
-        .getLong("id");
+    testUnitId = healthcareUnitService.createUnit(
+        new HealthcareUnitRequest(
+            "Security Test Unit",
+            "Kalmar",
+            "SEC-" + unique
+        )
+    ).id();
 
     // Assign the healthcare unit to the doctor.
     testAssignmentId = testData.createAssignment(
         "test-doctor-with-access",
         testUnitId);
 
-            assertTrue(
+        assertTrue(accessService.canAccessUnit(testUnitId));
+        assertFalse(accessService.canAccessUnit(999999L));
+
+        assertTrue(
             accessService.hasAssignment(
                 "test-doctor-with-access",
                 testUnitId

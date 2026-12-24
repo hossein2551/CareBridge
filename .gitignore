@@ -1,4 +1,4 @@
-﻿**/target/
+**/target/
 **/node_modules/
 **/dist/
 **/.vite/
@@ -27,3 +27,4 @@ Thumbs.db
 # Allow safe environment variable templates
 !.env.example
 !**/.env.example
+/.env.full.local

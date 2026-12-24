@@ -115,6 +115,7 @@ function openBookingFromCalendar(): void {
   // Prefill the selected date
   if (validDate !== null) {
     bookingForm.value.appointmentTime = `${validDate}T09:00`;
+    bookingForm.value.appointmentEndTime = `${validDate}T09:30`;
   }
 
   // Prefill the selected patient
@@ -141,6 +142,7 @@ const bookingForm = ref({
   patientId: null as number | null,
   healthcareUnitId: null as number | null,
   appointmentTime: "",
+    appointmentEndTime: "",
 });
 // Clear previous booking errors when the form changes
 watch(
@@ -327,6 +329,7 @@ function openBookingForm(): void {
     patientId: null,
     healthcareUnitId: null,
     appointmentTime: "",
+    appointmentEndTime: "",
   };
 
   showBookingForm.value = true;
@@ -351,13 +354,13 @@ async function bookAppointment(): Promise<void> {
 
   bookingError.value = "";
 
-  const { patientId, healthcareUnitId, appointmentTime } =
+  const { patientId, healthcareUnitId, appointmentTime, appointmentEndTime } =
     bookingForm.value;
 
   if (
     patientId === null ||
     healthcareUnitId === null ||
-    !appointmentTime
+    !appointmentTime || !appointmentEndTime
   ) {
     bookingError.value = "Please fill in all fields.";
     return;
@@ -373,6 +376,11 @@ async function bookAppointment(): Promise<void> {
     return;
   }
 
+  if (appointmentEndTime <= appointmentTime) {
+    bookingError.value = "End time must be after start time.";
+    return;
+  }
+
   booking.value = true;
 
   try {
@@ -380,6 +388,8 @@ async function bookAppointment(): Promise<void> {
       patientId,
       healthcareUnitId,
       appointmentTime: `${appointmentTime}:00`,
+      appointmentEndTime: `${appointmentEndTime}:00`,
+      appointmentTimeZone: "Europe/Stockholm",
     });
 
     showBookingForm.value = false;
@@ -388,6 +398,7 @@ async function bookAppointment(): Promise<void> {
       patientId: null,
       healthcareUnitId: null,
       appointmentTime: "",
+    appointmentEndTime: "",
     };
 
     await loadAppointments(0);
@@ -506,7 +517,7 @@ watch(
 
       <form @submit.prevent="bookAppointment">
         <div class="form-grid">
-         
+
 <div class="form-field">
   <label for="appointment-patient">
     Patient
@@ -585,7 +596,7 @@ watch(
 
           <div class="form-field">
             <label for="appointment-time">
-              Date and time
+              Start date and time
             </label>
 
             <input
@@ -596,13 +607,30 @@ watch(
               :disabled="booking"
             />
           </div>
+          <div class="form-field">
+            <label for="appointment-end-time">
+              End date and time
+            </label>
+
+            <input
+              id="appointment-end-time"
+              v-model="bookingForm.appointmentEndTime"
+              type="datetime-local"
+              :min="bookingForm.appointmentTime"
+              required
+              :disabled="booking"
+            />
+
+            <small>Time zone: Europe/Stockholm</small>
+          </div>
         </div>
 
 <div
   v-if="bookingForm.healthcareUnitId !== null && selectedBookingDate"
   class="booked-times-panel"
 >
-  <h3>Booked times for {{ selectedBookingDate }}</h3>
+  <h3>Booked start times for {{ selectedBookingDate }}</h3>
+<p>Overlapping time intervals are checked by the server when saving.</p>
 
   <p v-if="loadingBookedTimes">
     Loading booked times...
@@ -613,7 +641,7 @@ watch(
   </p>
 
   <p v-else-if="bookedTimes.length === 0">
-    No booked times found for this date.
+    No booked start times found for this date.
   </p>
 
   <div v-else class="booked-times-list">
@@ -729,7 +757,7 @@ watch(
             <th>ID</th>
             <th>Patient</th>
             <th>Healthcare unit</th>
-            <th>Date and time</th>
+            <th>Start and end time</th>
             <th>Status</th>
             <th>Actions</th>
           </tr>
@@ -757,11 +785,11 @@ watch(
             </td>
 
             <td>
-              {{
-                formatDateTime(
-                  appointment.appointmentTime
-                )
-              }}
+              {{ formatDateTime(appointment.appointmentTime) }}
+              <div v-if="appointment.appointmentEndTime">
+                End: {{ formatDateTime(appointment.appointmentEndTime) }}
+              </div>
+              <small v-else>End time not recorded</small>
             </td>
 
             <td>

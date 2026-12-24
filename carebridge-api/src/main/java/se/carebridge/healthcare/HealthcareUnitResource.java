@@ -1,6 +1,7 @@
 package se.carebridge.healthcare;
 
 import jakarta.inject.Inject;
+import jakarta.annotation.security.RolesAllowed;
 import se.carebridge.patient.PatientService;
 import se.carebridge.patient.dto.PatientResponse;
 import jakarta.validation.Valid;
@@ -17,6 +18,7 @@ import java.util.List;
 @Path("/api/healthcare-units")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
+@RolesAllowed({"ADMIN", "DOCTOR", "NURSE"})
 public class HealthcareUnitResource {
 
     @Inject
@@ -46,6 +48,7 @@ public class HealthcareUnitResource {
     }
 
     @POST
+    @RolesAllowed("ADMIN")
     public Response createUnit(@Valid HealthcareUnitRequest request) {
         HealthcareUnitResponse saved = healthcareUnitService.createUnit(request);
 

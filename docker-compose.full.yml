@@ -153,9 +153,53 @@ services:
         condition: service_healthy
 
 
+  web:
+    image: carebridge-web:2.0
+    build:
+      context: ./carebridge-web
+      args:
+        VITE_API_URL: http://localhost:8181
+        VITE_KEYCLOAK_URL: http://localhost:8280
+    ports:
+      - "127.0.0.1:5174:80"
+    depends_on:
+      api:
+        condition: service_started
+      keycloak:
+        condition: service_healthy
+
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: ["monitoring"]
+    ports:
+      - "127.0.0.1:9091:9090"
+    volumes:
+      - ./infrastructure/prometheus/prometheus.full.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    profiles: ["monitoring"]
+    ports:
+      - "127.0.0.1:3002:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${FULL_GRAFANA_ADMIN_PASSWORD:-}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
 volumes:
   api_db_data:
   notification_db_data:
   audit_db_data:
   rabbitmq_data:
   keycloak_data:
+  prometheus_data:
+  grafana_data:
