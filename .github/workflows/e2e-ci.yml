@@ -126,6 +126,10 @@ jobs:
         run: |
           & ./scripts/run-e2e.ps1
 
+      - name: Run JWT security tests
+        run: |
+          & ./scripts/test-jwt-security.ps1
+
       - name: Collect diagnostics on failure
         if: failure()
         run: |

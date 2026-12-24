@@ -5,6 +5,7 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 
+@jakarta.annotation.security.PermitAll
 @Path("/hello")
 public class GreetingResource {
 
