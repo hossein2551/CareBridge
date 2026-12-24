@@ -763,3 +763,7 @@ for installation, authentication, monitoring and verification.
 ## Continuous Delivery
 
 See [Continuous Delivery](docs/continuous-delivery.md) for automated container publication and release verification.
+
+## Security Architecture
+
+See [Security Architecture](docs/security.md) for authentication, authorization, JWT audience validation and automated security verification.
