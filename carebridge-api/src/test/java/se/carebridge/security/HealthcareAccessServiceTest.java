@@ -3,10 +3,11 @@ package se.carebridge.security;
 
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
-import io.quarkus.test.security.oidc.Claim;
-import io.quarkus.test.security.oidc.OidcSecurity;
 
 import jakarta.inject.Inject;
+import io.quarkus.test.InjectMock;
+import org.eclipse.microprofile.jwt.JsonWebToken;
+import static org.mockito.Mockito.when;
 
 
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -28,6 +29,9 @@ public class HealthcareAccessServiceTest {
 
   @Inject
   HealthcareAccessService accessService;
+
+  @InjectMock
+  JsonWebToken accessToken;
 
   @Inject
   HealthcareUnitService healthcareUnitService;
@@ -83,9 +87,6 @@ public class HealthcareAccessServiceTest {
 
   @Test
   @TestSecurity(user = "test-doctor", roles = { "DOCTOR" })
-  @OidcSecurity(claims = {
-      @Claim(key = "sub", value = "test-doctor-null")
-  })
   void doctorShouldNotAccessNullHealthcareUnit() {
 
     assertFalse(accessService.canAccessUnit(null));
@@ -95,10 +96,10 @@ public class HealthcareAccessServiceTest {
 
   @Test
   @TestSecurity(user = "test-doctor", roles = { "DOCTOR" })
-  @OidcSecurity(claims = {
-      @Claim(key = "sub", value = "test-doctor-without-access")
-  })
   void doctorShouldNotAccessUnassignedHealthcareUnit() {
+
+    when(accessToken.getSubject())
+        .thenReturn("test-doctor-without-access");
 
     assertFalse(accessService.canAccessUnit(999999L));
   }
@@ -108,10 +109,10 @@ public class HealthcareAccessServiceTest {
 
   @Test
   @TestSecurity(user = "test-doctor", roles = { "DOCTOR" })
-  @OidcSecurity(claims = {
-      @Claim(key = "sub", value = "test-doctor-with-access")
-  })
   void doctorShouldOnlyAccessAssignedHealthcareUnit() {
+
+    when(accessToken.getSubject())
+        .thenReturn("test-doctor-with-access");
 
     // Verify that we are using the test database.
     assertEquals(
@@ -134,7 +135,17 @@ public class HealthcareAccessServiceTest {
         "test-doctor-with-access",
         testUnitId);
 
-        assertTrue(accessService.canAccessUnit(testUnitId));
+        io.restassured.RestAssured.given()
+            .when()
+            .get("/fhir/Organization/" + testUnitId)
+            .then()
+            .statusCode(200);
+
+        io.restassured.RestAssured.given()
+            .when()
+            .get("/fhir/Organization/999999")
+            .then()
+            .statusCode(403);
         assertFalse(accessService.canAccessUnit(999999L));
 
         assertTrue(
