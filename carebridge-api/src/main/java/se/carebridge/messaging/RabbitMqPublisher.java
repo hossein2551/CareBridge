@@ -10,6 +10,10 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
+import org.eclipse.microprofile.faulttolerance.CircuitBreaker;
+import org.eclipse.microprofile.faulttolerance.Bulkhead;
+import java.time.temporal.ChronoUnit;
+import com.rabbitmq.client.ShutdownSignalException;
 
 import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Channel;
@@ -34,6 +38,19 @@ public class RabbitMqPublisher {
     @ConfigProperty(name = "carebridge.rabbitmq.confirm-timeout")
     long confirmTimeout;
 
+    @Bulkhead(2)
+    @CircuitBreaker(
+        requestVolumeThreshold = 3,
+        failureRatio = 1.0,
+        delay = 10,
+        delayUnit = ChronoUnit.SECONDS,
+        successThreshold = 1,
+        failOn = {
+            IOException.class,
+            TimeoutException.class,
+            ShutdownSignalException.class
+        }
+    )
     public void publish(
             UUID eventId,
             String routingKey,

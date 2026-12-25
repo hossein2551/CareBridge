@@ -134,6 +134,10 @@ jobs:
         run: |
           & ./scripts/test-outbox-health-recovery.ps1
 
+      - name: Verify circuit breaker and event recovery
+        run: |
+          & ./scripts/test-circuit-breaker-recovery.ps1
+
       - name: Build and start API Gateway
         run: |
           docker compose -p carebridge-full -f docker-compose.full.yml build web
@@ -158,6 +162,10 @@ jobs:
         run: |
           & ./scripts/test-gateway-rate-limit.ps1
 
+
+      - name: Verify gateway failure isolation and recovery
+        run: |
+          & ./scripts/test-gateway-recovery.ps1
 
       - name: Collect diagnostics on failure
         if: failure()

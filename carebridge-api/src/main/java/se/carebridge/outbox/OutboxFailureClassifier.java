@@ -1,6 +1,8 @@
 package se.carebridge.outbox;
 
 import java.io.IOException;
+import org.eclipse.microprofile.faulttolerance.exceptions.CircuitBreakerOpenException;
+import org.eclipse.microprofile.faulttolerance.exceptions.BulkheadException;
 import java.util.Objects;
 import java.util.concurrent.TimeoutException;
 
@@ -29,7 +31,9 @@ public class OutboxFailureClassifier {
             return OutboxFailureType.PERMANENT;
         }
 
-        if (failure instanceof IOException
+        if (failure instanceof BulkheadException
+                || failure instanceof CircuitBreakerOpenException
+                || failure instanceof IOException
                 || failure instanceof TimeoutException
                 || failure instanceof AlreadyClosedException
                 || failure instanceof ShutdownSignalException) {

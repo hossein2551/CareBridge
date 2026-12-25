@@ -783,3 +783,8 @@ See [OpenAPI and Swagger UI](docs/openapi.md).
 NGINX provides same-origin API routing, rate limiting, security headers and request correlation.
 
 [API Gateway documentation](docs/api-gateway.md)
+
+
+## Resilience and Fault Tolerance
+
+See [Resilience and Fault Tolerance](docs/resilience.md) for circuit breaker, bulkhead, timeout handling and fault injection tests.
