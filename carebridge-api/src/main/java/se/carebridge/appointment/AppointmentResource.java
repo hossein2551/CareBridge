@@ -1,6 +1,12 @@
 
 package se.carebridge.appointment;
 
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
@@ -19,6 +25,7 @@ import java.util.List;
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 @RolesAllowed({ "ADMIN", "DOCTOR", "NURSE" })
+@Tag(name = "Appointments")
 public class AppointmentResource {
 
   @Inject
@@ -26,6 +33,10 @@ public class AppointmentResource {
 
   // Get all appointments
   @GET
+  @Operation(
+        operationId = "AppointmentResource.getAllAppointments",
+        summary = "List accessible appointments"
+    )
   public List<AppointmentResponse> getAllAppointments() {
     return appointmentService.getAllAppointments();
   }
@@ -33,6 +44,10 @@ public class AppointmentResource {
   // Search, filter and paginate appointments
   @GET
   @Path("/filter/page")
+  @Operation(
+        operationId = "AppointmentResource.filterAppointmentsPage",
+        summary = "Filter and paginate appointments"
+    )
   public AppointmentPageResponse filterAppointmentsPage(
       @QueryParam("patientName") @DefaultValue("") String patientName,
       @QueryParam("healthcareUnitId") Long healthcareUnitId,
@@ -51,6 +66,10 @@ public class AppointmentResource {
   // Get booked times for a healthcare unit on a given date
   @GET
   @Path("/booked-times")
+  @Operation(
+        operationId = "AppointmentResource.getBookedTimes",
+        summary = "Get booked times for a healthcare unit and date"
+    )
   public List<String> getBookedTimes(
       @QueryParam("healthcareUnitId") Long healthcareUnitId,
       @QueryParam("date") LocalDate date) {
@@ -68,6 +87,10 @@ public class AppointmentResource {
   // Get appointment history for a specific patient
   @GET
   @Path("/patient/{patientId}")
+  @Operation(
+        operationId = "AppointmentResource.getAppointmentsByPatient",
+        summary = "Get appointment history for a patient"
+    )
   public List<AppointmentResponse> getAppointmentsByPatient(
       @PathParam("patientId") Long patientId) {
 
@@ -78,6 +101,10 @@ public class AppointmentResource {
   // Get appointment by ID
   @GET
   @Path("/{id}")
+  @Operation(
+        operationId = "AppointmentResource.getAppointmentById",
+        summary = "Get appointment by ID"
+    )
   public AppointmentResponse getAppointmentById(
       @PathParam("id") Long id) {
 
@@ -87,6 +114,19 @@ public class AppointmentResource {
   // Create new appointment
   @POST
   @RolesAllowed({ "ADMIN", "DOCTOR" })
+  @Operation(
+        operationId = "AppointmentResource.createAppointment",
+        summary = "Create an appointment"
+    )
+
+    @APIResponse(
+        responseCode = "201",
+        description = "Appointment created",
+        content = @Content(
+            mediaType = "application/json",
+            schema = @Schema(implementation = AppointmentResponse.class)
+        )
+    )
   public Response createAppointment(
       @Valid AppointmentRequest request) {
 
@@ -101,6 +141,10 @@ public class AppointmentResource {
   @PATCH
   @Path("/{id}/status")
   @RolesAllowed({ "ADMIN", "DOCTOR" })
+  @Operation(
+        operationId = "AppointmentResource.updateAppointmentStatus",
+        summary = "Update appointment status"
+    )
   public AppointmentResponse updateAppointmentStatus(
       @PathParam("id") Long id,
       AppointmentStatus newStatus) {

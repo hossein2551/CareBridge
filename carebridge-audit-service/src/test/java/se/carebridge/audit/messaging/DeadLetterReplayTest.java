@@ -69,6 +69,20 @@ class DeadLetterReplayTest {
 
         try (var response = resource.replay("unknown")) {
             assertEquals(400, response.getStatus());
+        assertEquals("application/problem+json",
+            response.getMediaType().toString());
+
+        assertEquals("about:blank",
+            ((java.util.Map<?, ?>) response.getEntity()).get("type"));
+
+        assertEquals(400,
+            ((java.util.Map<?, ?>) response.getEntity()).get("status"));
+
+        assertEquals("Bad Request",
+            ((java.util.Map<?, ?>) response.getEntity()).get("title"));
+
+        assertEquals("Unsupported service",
+            ((java.util.Map<?, ?>) response.getEntity()).get("detail"));
         }
 
         verifyNoInteractions(manager);
@@ -88,6 +102,20 @@ class DeadLetterReplayTest {
 
         try (var response = resource.replay("audit")) {
             assertEquals(503, response.getStatus());
+        assertEquals("application/problem+json",
+            response.getMediaType().toString());
+
+        assertEquals("about:blank",
+            ((java.util.Map<?, ?>) response.getEntity()).get("type"));
+
+        assertEquals(503,
+            ((java.util.Map<?, ?>) response.getEntity()).get("status"));
+
+        assertEquals("Service Unavailable",
+            ((java.util.Map<?, ?>) response.getEntity()).get("title"));
+
+        assertEquals("Replay unavailable",
+            ((java.util.Map<?, ?>) response.getEntity()).get("detail"));
         }
 
         verify(channel, never()).basicAck(anyLong(), anyBoolean());
@@ -106,6 +134,20 @@ class DeadLetterReplayTest {
 
         try (var response = resource.replay("audit")) {
             assertEquals(503, response.getStatus());
+        assertEquals("application/problem+json",
+            response.getMediaType().toString());
+
+        assertEquals("about:blank",
+            ((java.util.Map<?, ?>) response.getEntity()).get("type"));
+
+        assertEquals(503,
+            ((java.util.Map<?, ?>) response.getEntity()).get("status"));
+
+        assertEquals("Service Unavailable",
+            ((java.util.Map<?, ?>) response.getEntity()).get("title"));
+
+        assertEquals("Replay unavailable",
+            ((java.util.Map<?, ?>) response.getEntity()).get("detail"));
         }
 
         verify(channel, never()).basicAck(anyLong(), anyBoolean());
@@ -121,6 +163,20 @@ class DeadLetterReplayTest {
 
         try (var response = resource.replay("audit")) {
             assertEquals(503, response.getStatus());
+        assertEquals("application/problem+json",
+            response.getMediaType().toString());
+
+        assertEquals("about:blank",
+            ((java.util.Map<?, ?>) response.getEntity()).get("type"));
+
+        assertEquals(503,
+            ((java.util.Map<?, ?>) response.getEntity()).get("status"));
+
+        assertEquals("Service Unavailable",
+            ((java.util.Map<?, ?>) response.getEntity()).get("title"));
+
+        assertEquals("Replay unavailable",
+            ((java.util.Map<?, ?>) response.getEntity()).get("detail"));
         }
 
         verify(channel, never()).basicPublish(

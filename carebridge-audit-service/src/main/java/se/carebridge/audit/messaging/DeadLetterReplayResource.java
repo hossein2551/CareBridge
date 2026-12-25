@@ -1,5 +1,11 @@
 package se.carebridge.audit.messaging;
 
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+
 import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.GetResponse;
@@ -24,6 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Path("/api/admin/dead-letters")
 @RolesAllowed("ADMIN")
 @Produces(MediaType.APPLICATION_JSON)
+@Tag(name = "Dead Letter Administration")
 public class DeadLetterReplayResource {
 
     private static final Logger LOG =
@@ -62,11 +69,30 @@ public class DeadLetterReplayResource {
 
     @POST
     @Path("/{service}/replay")
+    @Operation(
+        operationId = "DeadLetterReplayResource.replay",
+        summary = "Replay one dead-letter message to its original service"
+    )
+
+    @APIResponse(responseCode = "200",
+        description = "Message replayed")
+    @APIResponse(responseCode = "204",
+        description = "Dead-letter queue is empty")
+    @APIResponse(responseCode = "400",
+        description = "Unsupported service")
+    @APIResponse(responseCode = "503",
+        description = "Replay unavailable")
     public Response replay(@PathParam("service") String service) {
 
         if (!SERVICES.contains(service)) {
             return Response.status(400)
-                .entity(Map.of("error", "Unsupported service"))
+                .type("application/problem+json")
+                .entity(Map.of(
+                    "type", "about:blank",
+                    "title", "Bad Request",
+                    "status", 400,
+                    "detail", "Unsupported service"
+                ))
                 .build();
         }
 
@@ -159,7 +185,13 @@ public class DeadLetterReplayResource {
             );
 
             return Response.status(503)
-                .entity(Map.of("error", "Replay unavailable"))
+                .type("application/problem+json")
+                .entity(Map.of(
+                    "type", "about:blank",
+                    "title", "Service Unavailable",
+                    "status", 503,
+                    "detail", "Replay unavailable"
+                ))
                 .build();
         }
     }

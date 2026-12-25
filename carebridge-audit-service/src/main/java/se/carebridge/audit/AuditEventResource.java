@@ -1,5 +1,11 @@
 package se.carebridge.audit;
 
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -14,12 +20,17 @@ import java.util.function.Supplier;
 @Path("/api/audit/events")
 @Produces(MediaType.APPLICATION_JSON)
 @RolesAllowed("ADMIN")
+@Tag(name = "Audit Events")
 public class AuditEventResource {
 
     @Inject
     AuditEventRepository repository;
 
     @GET
+    @Operation(
+        operationId = "AuditEventResource.recent",
+        summary = "List recent audit events"
+    )
     public List<AuditEventResponse> recent(
             @QueryParam("offset") @DefaultValue("0") int offset,
             @QueryParam("limit") @DefaultValue("20") int limit) {
@@ -29,6 +40,10 @@ public class AuditEventResource {
 
     @GET
     @Path("/{eventId}")
+    @Operation(
+        operationId = "AuditEventResource.byEventId",
+        summary = "Get audit event by event ID"
+    )
     public AuditEventResponse byEventId(
             @PathParam("eventId") String eventId) {
 
@@ -47,6 +62,10 @@ public class AuditEventResource {
 
     @GET
     @Path("/aggregate")
+    @Operation(
+        operationId = "AuditEventResource.byAggregate",
+        summary = "Find audit events by aggregate"
+    )
     public List<AuditEventResponse> byAggregate(
             @QueryParam("type") String type,
             @QueryParam("id") Long id,
@@ -60,6 +79,10 @@ public class AuditEventResource {
 
     @GET
     @Path("/type")
+    @Operation(
+        operationId = "AuditEventResource.byType",
+        summary = "Find audit events by event type"
+    )
     public List<AuditEventResponse> byType(
             @QueryParam("eventType") String eventType,
             @QueryParam("offset") @DefaultValue("0") int offset,
@@ -72,6 +95,10 @@ public class AuditEventResource {
 
     @GET
     @Path("/healthcare-unit")
+    @Operation(
+        operationId = "AuditEventResource.byHealthcareUnit",
+        summary = "Find audit events by healthcare unit"
+    )
     public List<AuditEventResponse> byHealthcareUnit(
             @QueryParam("id") Long id,
             @QueryParam("offset") @DefaultValue("0") int offset,
@@ -84,6 +111,10 @@ public class AuditEventResource {
 
     @GET
     @Path("/time-range")
+    @Operation(
+        operationId = "AuditEventResource.byTimeRange",
+        summary = "Find audit events within a time range"
+    )
     public List<AuditEventResponse> byTimeRange(
             @QueryParam("from") String from,
             @QueryParam("to") String to,

@@ -1,5 +1,11 @@
 package se.carebridge.fhir;
 
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -12,6 +18,7 @@ import java.util.Map;
 @Path("/fhir")
 @Produces("application/fhir+json")
 @RolesAllowed({"ADMIN", "DOCTOR", "NURSE"})
+@Tag(name = "FHIR R4")
 public class FhirResource {
 
     @Inject
@@ -31,6 +38,10 @@ public class FhirResource {
 
     @GET
     @Path("/Patient/{id}")
+    @Operation(
+        operationId = "FhirResource.patient",
+        summary = "Read a FHIR Patient resource"
+    )
     public Map<String, Object> patient(@PathParam("id") Long id) {
         validateId(id);
         return mapper.toPatient(patientService.getPatientById(id));
@@ -38,6 +49,10 @@ public class FhirResource {
 
     @GET
     @Path("/Organization/{id}")
+    @Operation(
+        operationId = "FhirResource.organization",
+        summary = "Read a FHIR Organization resource"
+    )
     public Map<String, Object> organization(@PathParam("id") Long id) {
         validateId(id);
         accessService.requireUnitAccess(id);
@@ -49,6 +64,10 @@ public class FhirResource {
     @GET
     @Path("/metadata")
     @jakarta.annotation.security.PermitAll
+    @Operation(
+        operationId = "FhirResource.metadata",
+        summary = "Get the public FHIR capability statement"
+    )
     public Map<String, Object> metadata() {
         return Map.of(
             "resourceType", "CapabilityStatement",
@@ -82,6 +101,10 @@ public class FhirResource {
 
     @GET
     @Path("/Appointment/{id}")
+    @Operation(
+        operationId = "FhirResource.appointment",
+        summary = "Read a FHIR Appointment resource"
+    )
     public Map<String, Object> appointment(@PathParam("id") Long id) {
         validateId(id);
         return mapper.toAppointment(
