@@ -130,6 +130,10 @@ jobs:
         run: |
           & ./scripts/test-jwt-security.ps1
 
+      - name: Verify outbox and health recovery
+        run: |
+          & ./scripts/test-outbox-health-recovery.ps1
+
       - name: Collect diagnostics on failure
         if: failure()
         run: |
