@@ -192,6 +192,15 @@ jobs:
           docker inspect --format '{{json .State}}' carebridge-rabbitmq-recovery-test || true
           docker logs carebridge-rabbitmq-recovery-test || true
 
+      - name: Upload OpenAPI contracts
+        uses: actions/upload-artifact@v5
+        with:
+          name: openapi-contracts-${{ strategy.job-index }}
+          path: |
+            carebridge-api/target/openapi/openapi.*
+            carebridge-audit-service/target/openapi/openapi.*
+          if-no-files-found: ignore
+
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v5
