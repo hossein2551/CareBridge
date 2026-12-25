@@ -64,6 +64,7 @@ public class FhirResource {
     @GET
     @Path("/metadata")
     @jakarta.annotation.security.PermitAll
+    @org.eclipse.microprofile.openapi.annotations.security.SecurityRequirements
     @Operation(
         operationId = "FhirResource.metadata",
         summary = "Get the public FHIR capability statement"

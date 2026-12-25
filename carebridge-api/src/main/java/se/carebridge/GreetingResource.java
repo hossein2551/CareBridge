@@ -18,6 +18,7 @@ public class GreetingResource {
 
     @GET
     @Produces(MediaType.TEXT_PLAIN)
+    @org.eclipse.microprofile.openapi.annotations.security.SecurityRequirements
     @Operation(
         operationId = "GreetingResource.hello",
         summary = "Get a public diagnostic greeting"

@@ -772,3 +772,7 @@ See [Security Architecture](docs/security.md) for authentication, authorization,
 ## Event Contracts and Versioning
 
 See [Event Contracts and Versioning](docs/event-contracts.md) for versioned messaging, compatibility rules and JSON Schema contracts.
+
+## API Documentation
+
+See [OpenAPI and Swagger UI](docs/openapi.md).

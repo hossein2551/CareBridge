@@ -23,4 +23,14 @@ class OpenApiContractTest {
             .body("info.version", equalTo("2.0.0"))
             .body("paths", hasKey("/api/patients"));
     }
+
+    @org.junit.jupiter.api.Test
+    void shouldExposeSwaggerUi() {
+        io.restassured.RestAssured.given()
+                .redirects().follow(true)
+                .when().get("/q/swagger-ui/")
+                .then()
+                .statusCode(200)
+                .body(org.hamcrest.Matchers.containsString("SwaggerUIBundle"));
+    }
 }
