@@ -776,3 +776,10 @@ See [Event Contracts and Versioning](docs/event-contracts.md) for versioned mess
 ## API Documentation
 
 See [OpenAPI and Swagger UI](docs/openapi.md).
+
+
+## API Gateway
+
+NGINX provides same-origin API routing, rate limiting, security headers and request correlation.
+
+[API Gateway documentation](docs/api-gateway.md)

@@ -1,7 +1,9 @@
+param([switch]$Gateway)
+
 $ErrorActionPreference = "Stop"
 
-$api = "http://localhost:8181/api"
-$auditApi = "http://localhost:8183/api/audit/events"
+$api = if ($Gateway) { "http://localhost:5174/api" } else { "http://localhost:8181/api" }
+$auditApi = if ($Gateway) { "http://localhost:5174/api/audit/events" } else { "http://localhost:8183/api/audit/events" }
 $suffix = [Guid]::NewGuid().ToString("N").Substring(0, 10)
 
 if (-not $env:FULL_E2E_CLIENT_SECRET) {
@@ -136,7 +138,7 @@ catch {
 
 Write-Host "Anonymous access rejected: PASSED"
 
-$fhir = "http://localhost:8181/fhir"
+$fhir = if ($Gateway) { "http://localhost:5174/fhir" } else { "http://localhost:8181/fhir" }
 
 $fhirHeaders = @{
     Authorization = "Bearer $token"

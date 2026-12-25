@@ -134,6 +134,31 @@ jobs:
         run: |
           & ./scripts/test-outbox-health-recovery.ps1
 
+      - name: Build and start API Gateway
+        run: |
+          docker compose -p carebridge-full -f docker-compose.full.yml build web
+          if ($LASTEXITCODE -ne 0) {
+              throw "Gateway build failed"
+          }
+
+          docker compose -p carebridge-full -f docker-compose.full.yml up -d --wait --wait-timeout 120 web
+          if ($LASTEXITCODE -ne 0) {
+              throw "Gateway startup failed"
+          }
+
+      - name: Run gateway security tests
+        run: |
+          & ./scripts/test-gateway-security.ps1
+
+      - name: Run authenticated gateway E2E tests
+        run: |
+          & ./scripts/run-e2e.ps1 -Gateway
+
+      - name: Verify gateway rate limiting
+        run: |
+          & ./scripts/test-gateway-rate-limit.ps1
+
+
       - name: Collect diagnostics on failure
         if: failure()
         run: |

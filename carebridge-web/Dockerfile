@@ -8,7 +8,7 @@ RUN npm ci
 
 COPY . .
 
-ARG VITE_API_URL=http://localhost:8181
+ARG VITE_API_URL=
 ARG VITE_KEYCLOAK_URL=http://localhost:8280
 
 ENV VITE_API_URL=$VITE_API_URL
