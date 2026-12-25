@@ -65,6 +65,8 @@ public class AuditEventParser {
             );
         }
 
+        validateEventVersion(properties);
+
         UUID eventId = parseEventId(
             properties.getMessageId()
         );
@@ -233,6 +235,36 @@ public class AuditEventParser {
             && node.isIntegralNumber()
             && node.canConvertToLong()
             && node.longValue() > 0;
+    }
+
+    private void validateEventVersion(
+            AMQP.BasicProperties properties) {
+
+        var headers = properties.getHeaders();
+
+        // Legacy messages without a version use version 1.
+        if (headers == null ||
+                !headers.containsKey("event-version")) {
+            return;
+        }
+
+        Object version = headers.get("event-version");
+
+        if (!(version instanceof Byte
+                || version instanceof Short
+                || version instanceof Integer
+                || version instanceof Long)) {
+
+            throw new InvalidEventException(
+                "Invalid event version"
+            );
+        }
+
+        if (((Number) version).longValue() != 1L) {
+            throw new InvalidEventException(
+                "Unsupported event version"
+            );
+        }
     }
 
     private UUID parseEventId(String messageId) {

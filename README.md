@@ -767,3 +767,8 @@ See [Continuous Delivery](docs/continuous-delivery.md) for automated container p
 ## Security Architecture
 
 See [Security Architecture](docs/security.md) for authentication, authorization, JWT audience validation and automated security verification.
+
+
+## Event Contracts and Versioning
+
+See [Event Contracts and Versioning](docs/event-contracts.md) for versioned messaging, compatibility rules and JSON Schema contracts.

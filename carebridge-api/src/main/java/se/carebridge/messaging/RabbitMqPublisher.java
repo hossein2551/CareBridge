@@ -2,6 +2,7 @@ package se.carebridge.messaging;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeoutException;
@@ -74,6 +75,7 @@ public class RabbitMqPublisher {
                     .contentEncoding("UTF-8")
                     .deliveryMode(2)
                     .type(eventType)
+                    .headers(Map.of("event-version", 1))
                     .build();
 
             channel.basicPublish(
