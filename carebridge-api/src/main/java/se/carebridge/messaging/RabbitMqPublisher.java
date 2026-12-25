@@ -1,5 +1,15 @@
 package se.carebridge.messaging;
 
+import java.util.HashMap;
+
+import io.opentelemetry.api.GlobalOpenTelemetry;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.context.Context;
+import io.opentelemetry.context.Scope;
+import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -65,6 +75,70 @@ public class RabbitMqPublisher {
         validateRequired(eventType, "Event type");
         validateRequired(payload, "Payload");
 
+        Span span = GlobalOpenTelemetry
+            .getTracer("carebridge.messaging")
+            .spanBuilder("appointment.created publish")
+            .setSpanKind(SpanKind.PRODUCER)
+            .startSpan();
+
+        span.setAttribute("messaging.system", "rabbitmq");
+        span.setAttribute("messaging.destination.name", exchange);
+        span.setAttribute("messaging.message.id", eventId.toString());
+
+        try (Scope scope = span.makeCurrent()) {
+
+            if (span.getSpanContext().isValid()) {
+
+                Object previousTraceId =
+                    org.jboss.logging.MDC.get("traceId");
+
+                Object previousSpanId =
+                    org.jboss.logging.MDC.get("spanId");
+
+                try {
+                    org.jboss.logging.MDC.put(
+                        "traceId",
+                        span.getSpanContext().getTraceId()
+                    );
+
+                    org.jboss.logging.MDC.put(
+                        "spanId",
+                        span.getSpanContext().getSpanId()
+                    );
+
+                    org.jboss.logging.Logger
+                        .getLogger("carebridge.messaging.tracing")
+                        .info("CareBridge messaging span started");
+
+                } finally {
+
+                    if (previousTraceId == null) {
+                        org.jboss.logging.MDC.remove("traceId");
+                    } else {
+                        org.jboss.logging.MDC.put(
+                            "traceId", previousTraceId
+                        );
+                    }
+
+                    if (previousSpanId == null) {
+                        org.jboss.logging.MDC.remove("spanId");
+                    } else {
+                        org.jboss.logging.MDC.put(
+                            "spanId", previousSpanId
+                        );
+                    }
+                }
+            }
+
+        Map<String, Object> messageHeaders = new HashMap<>();
+        messageHeaders.put("event-version", 1);
+
+        W3CTraceContextPropagator.getInstance().inject(
+            Context.current(),
+            messageHeaders,
+            Map::put
+        );
+
         Connection connection =
             connectionManager.getConnection();
 
@@ -92,7 +166,7 @@ public class RabbitMqPublisher {
                     .contentEncoding("UTF-8")
                     .deliveryMode(2)
                     .type(eventType)
-                    .headers(Map.of("event-version", 1))
+                    .headers(messageHeaders)
                     .build();
 
             channel.basicPublish(
@@ -119,6 +193,19 @@ public class RabbitMqPublisher {
                 eventId,
                 eventType
             );
+        }
+        } catch (IOException | TimeoutException |
+                 InterruptedException | RuntimeException failure) {
+
+            span.setStatus(StatusCode.ERROR);
+            span.setAttribute(
+                "error.type",
+                failure.getClass().getName()
+            );
+
+            throw failure;
+        } finally {
+            span.end();
         }
     }
 

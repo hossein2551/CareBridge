@@ -1,5 +1,19 @@
 package se.carebridge.notification.messaging;
 
+import java.util.Map;
+import java.util.Collections;
+
+import com.rabbitmq.client.LongString;
+
+import io.opentelemetry.api.GlobalOpenTelemetry;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.context.Context;
+import io.opentelemetry.context.Scope;
+import io.opentelemetry.context.propagation.TextMapGetter;
+import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
+
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Delivery;
 
@@ -159,6 +173,51 @@ public class NotificationConsumer {
         }
     }
 
+    private static final TextMapGetter<Map<String, Object>> TRACE_GETTER =
+        new TextMapGetter<>() {
+
+            @Override
+            public Iterable<String> keys(Map<String, Object> carrier) {
+                return carrier == null
+                    ? Collections.emptyList()
+                    : carrier.keySet();
+            }
+
+            @Override
+            public String get(Map<String, Object> carrier, String key) {
+
+                if (carrier == null) {
+                    return null;
+                }
+
+                Object value = carrier.get(key);
+
+                if (value instanceof String text) {
+                    return text;
+                }
+
+                if (value instanceof LongString text) {
+                    return text.toString();
+                }
+
+                return null;
+            }
+        };
+
+    private Context extractTraceContext(Delivery delivery) {
+
+        Map<String, Object> headers =
+            delivery.getProperties() == null
+                ? null
+                : delivery.getProperties().getHeaders();
+
+        return W3CTraceContextPropagator.getInstance().extract(
+            Context.root(),
+            headers,
+            TRACE_GETTER
+        );
+    }
+
     private synchronized void handleDelivery(
             Channel source,
             Delivery delivery) {
@@ -168,7 +227,72 @@ public class NotificationConsumer {
             return;
         }
 
-        try {
+        Span span = GlobalOpenTelemetry
+            .getTracer("carebridge.messaging")
+            .spanBuilder("appointment.created process")
+            .setParent(extractTraceContext(delivery))
+            .setSpanKind(SpanKind.CONSUMER)
+            .startSpan();
+
+        span.setAttribute("messaging.system", "rabbitmq");
+
+        if (queue != null) {
+            span.setAttribute("messaging.destination.name", queue);
+        }
+
+        if (delivery.getProperties() != null
+                && delivery.getProperties().getMessageId() != null) {
+
+            span.setAttribute(
+                "messaging.message.id",
+                delivery.getProperties().getMessageId()
+            );
+        }
+
+        try (Scope scope = span.makeCurrent()) {
+
+            if (span.getSpanContext().isValid()) {
+
+                Object previousTraceId =
+                    org.jboss.logging.MDC.get("traceId");
+
+                Object previousSpanId =
+                    org.jboss.logging.MDC.get("spanId");
+
+                try {
+                    org.jboss.logging.MDC.put(
+                        "traceId",
+                        span.getSpanContext().getTraceId()
+                    );
+
+                    org.jboss.logging.MDC.put(
+                        "spanId",
+                        span.getSpanContext().getSpanId()
+                    );
+
+                    org.jboss.logging.Logger
+                        .getLogger("carebridge.messaging.tracing")
+                        .info("CareBridge messaging span started");
+
+                } finally {
+
+                    if (previousTraceId == null) {
+                        org.jboss.logging.MDC.remove("traceId");
+                    } else {
+                        org.jboss.logging.MDC.put(
+                            "traceId", previousTraceId
+                        );
+                    }
+
+                    if (previousSpanId == null) {
+                        org.jboss.logging.MDC.remove("spanId");
+                    } else {
+                        org.jboss.logging.MDC.put(
+                            "spanId", previousSpanId
+                        );
+                    }
+                }
+            }
 
             var outcome = messageHandler.handle(
                 delivery.getEnvelope().getRoutingKey(),
@@ -177,6 +301,15 @@ public class NotificationConsumer {
             );
 
             var action = deliveryPolicy.decide(outcome);
+
+            span.setAttribute(
+                "carebridge.delivery.action",
+                action.name()
+            );
+
+            if (!"ACKNOWLEDGE".equals(action.name())) {
+                span.setStatus(StatusCode.ERROR);
+            }
 
             switch (action) {
 
@@ -217,6 +350,12 @@ public class NotificationConsumer {
 
         } catch (IOException | RuntimeException exception) {
 
+            span.setStatus(StatusCode.ERROR);
+            span.setAttribute(
+                "error.type",
+                exception.getClass().getName()
+            );
+
             LOG.errorf(
                 "Notification delivery interrupted: %s",
                 exception.getClass().getSimpleName()
@@ -226,6 +365,8 @@ public class NotificationConsumer {
                 "Delivery interrupted",
                 NotificationConsumerState.RETRY_WAIT
             );
+        } finally {
+            span.end();
         }
     }
 

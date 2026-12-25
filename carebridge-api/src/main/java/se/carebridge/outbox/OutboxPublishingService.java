@@ -1,5 +1,13 @@
 package se.carebridge.outbox;
 
+import java.util.HashMap;
+import java.util.Map;
+
+import io.opentelemetry.context.Context;
+import io.opentelemetry.context.Scope;
+import io.opentelemetry.context.propagation.TextMapGetter;
+import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
+
 import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.TimeoutException;
@@ -52,12 +60,14 @@ public class OutboxPublishingService {
             String routingKey =
                 resolveRoutingKey(event.eventType);
 
-            publisher.publish(
-                event.id,
-                routingKey,
-                event.eventType,
-                event.payload
-            );
+            try (Scope scope = restoreTraceContext(event).makeCurrent()) {
+                publisher.publish(
+                    event.id,
+                    routingKey,
+                    event.eventType,
+                    event.payload
+                );
+            }
 
         } catch (Exception failure) {
 
@@ -128,6 +138,39 @@ public class OutboxPublishingService {
         );
 
         return OutboxPublishResult.PUBLISHED;
+    }
+
+    private static final TextMapGetter<Map<String, String>> TRACE_GETTER =
+        new TextMapGetter<>() {
+
+            @Override
+            public Iterable<String> keys(Map<String, String> carrier) {
+                return carrier.keySet();
+            }
+
+            @Override
+            public String get(Map<String, String> carrier, String key) {
+                return carrier == null ? null : carrier.get(key);
+            }
+        };
+
+    private Context restoreTraceContext(OutboxEventEntity event) {
+
+        Map<String, String> headers = new HashMap<>();
+
+        if (event.traceParent != null) {
+            headers.put("traceparent", event.traceParent);
+        }
+
+        if (event.traceState != null) {
+            headers.put("tracestate", event.traceState);
+        }
+
+        return W3CTraceContextPropagator.getInstance().extract(
+            Context.root(),
+            headers,
+            TRACE_GETTER
+        );
     }
 
     private String resolveRoutingKey(String eventType) {

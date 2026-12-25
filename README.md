@@ -788,3 +788,14 @@ NGINX provides same-origin API routing, rate limiting, security headers and requ
 ## Resilience and Fault Tolerance
 
 See [Resilience and Fault Tolerance](docs/resilience.md) for circuit breaker, bulkhead, timeout handling and fault injection tests.
+
+## Distributed Tracing and Structured Logging
+
+CareBridge uses OpenTelemetry, Jaeger, W3C Trace Context
+and structured JSON logging to observe asynchronous event
+processing across all three backend services.
+
+Trace context is preserved across transactional outbox processing,
+RabbitMQ outages and publishing retries.
+
+See [Distributed Tracing and Structured Logging](docs/distributed-tracing.md).

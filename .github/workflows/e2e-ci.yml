@@ -167,6 +167,46 @@ jobs:
         run: |
           & ./scripts/test-gateway-recovery.ps1
 
+      - name: Verify distributed tracing and structured log correlation
+        run: |
+          docker compose -p carebridge-full -f docker-compose.full.yml -f docker-compose.tracing.yml up -d jaeger
+          if ($LASTEXITCODE -ne 0) { throw "Jaeger startup failed" }
+
+          docker compose -p carebridge-full -f docker-compose.full.yml -f docker-compose.tracing.yml up -d --no-deps --force-recreate api notification audit
+          if ($LASTEXITCODE -ne 0) { throw "Tracing services startup failed" }
+
+          foreach ($port in @(8181, 8182, 8183)) {
+              $ready = $false
+
+              for ($i = 0; $i -lt 90; $i++) {
+                  try {
+                      $health = Invoke-RestMethod "http://localhost:$port/q/health/ready" -TimeoutSec 5
+
+                      if ($health.status -eq "UP") {
+                          $ready = $true
+                          break
+                      }
+                  }
+                  catch {}
+
+                  Start-Sleep -Seconds 2
+              }
+
+              if (-not $ready) {
+                  throw "Service not ready: $port"
+              }
+          }
+
+          docker compose -p carebridge-full -f docker-compose.full.yml -f docker-compose.tracing.yml restart web
+          if ($LASTEXITCODE -ne 0) { throw "Gateway restart failed" }
+
+          Start-Sleep -Seconds 5
+
+          Invoke-RestMethod "http://localhost:5174/fhir/metadata" | Out-Null
+          Invoke-RestMethod "http://localhost:16686/api/services" | Out-Null
+
+          & ./scripts/test-log-correlation.ps1
+
       - name: Collect diagnostics on failure
         if: failure()
         run: |
@@ -176,4 +216,4 @@ jobs:
       - name: Clean up test environment
         if: always()
         run: |
-          docker compose -p carebridge-full -f docker-compose.full.yml down -v --remove-orphans
+          docker compose -p carebridge-full -f docker-compose.full.yml -f docker-compose.tracing.yml down -v --remove-orphans

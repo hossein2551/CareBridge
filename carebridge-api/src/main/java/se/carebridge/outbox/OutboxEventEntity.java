@@ -52,4 +52,10 @@ public class OutboxEventEntity extends PanacheEntityBase {
 
     @Column(name = "last_error", columnDefinition = "text")
     public String lastError;
+
+    @Column(name = "trace_parent", length = 512)
+    public String traceParent;
+
+    @Column(name = "trace_state", length = 512)
+    public String traceState;
 }
