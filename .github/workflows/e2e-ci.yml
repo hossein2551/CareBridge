@@ -16,7 +16,7 @@ permissions:
 jobs:
   authenticated-e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     defaults:
       run:
@@ -157,6 +157,86 @@ jobs:
       - name: Run authenticated gateway E2E tests
         run: |
           & ./scripts/run-e2e.ps1 -Gateway
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: carebridge-web/package-lock.json
+
+      - name: Install Playwright and Chromium
+        working-directory: carebridge-web
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
+
+          npx playwright install --with-deps chromium
+          if ($LASTEXITCODE -ne 0) { throw "Chromium installation failed" }
+
+      - name: Run Playwright browser tests
+        run: |
+          & ./scripts/setup-playwright-auth.ps1
+
+          if (-not $env:E2E_USERNAME -or -not $env:E2E_PASSWORD) {
+              throw "Playwright credentials missing"
+          }
+
+          Write-Host "::add-mask::$env:E2E_PASSWORD"
+
+          Push-Location carebridge-web
+          try {
+              npm run test:e2e
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Playwright tests failed"
+              }
+          }
+          finally {
+              Pop-Location
+          }
+
+      - name: Run k6 performance tests
+        run: |
+          $env:ACCESS_TOKEN = (Invoke-RestMethod `
+              -Method Post `
+              -Uri "http://localhost:8280/realms/carebridge/protocol/openid-connect/token" `
+              -Body @{
+                  grant_type = "client_credentials"
+                  client_id = "carebridge-e2e"
+                  client_secret = $env:FULL_E2E_CLIENT_SECRET
+              }).access_token
+
+          if (-not $env:ACCESS_TOKEN) {
+              throw "k6 access token missing"
+          }
+
+          Write-Host "::add-mask::$env:ACCESS_TOKEN"
+
+          try {
+              docker run --rm --network host `
+                  -v "${PWD}/scripts/k6:/scripts:ro" `
+                  -e ACCESS_TOKEN `
+                  -e BASE_URL=http://127.0.0.1:5174 `
+                  grafana/k6:1.0.0 run `
+                  /scripts/authenticated-reads.js
+
+              if ($LASTEXITCODE -ne 0) {
+                  throw "k6 performance thresholds failed"
+              }
+          }
+          finally {
+              Remove-Item Env:ACCESS_TOKEN -ErrorAction SilentlyContinue
+          }
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: playwright-report
+          path: carebridge-web/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
 
       - name: Verify gateway rate limiting
         run: |

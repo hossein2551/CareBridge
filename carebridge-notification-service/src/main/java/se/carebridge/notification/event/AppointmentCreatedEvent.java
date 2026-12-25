@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Pattern;
 
 import java.time.LocalDateTime;
 
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
 public record AppointmentCreatedEvent(
 
     @NotNull
