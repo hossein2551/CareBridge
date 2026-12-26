@@ -16,11 +16,12 @@ jobs:
   verify-ci:
     name: Verify all CI workflows
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     permissions:
       contents: read
       actions: read
+      security-events: read
 
     steps:
       - name: Require successful CI for this commit
@@ -36,9 +37,11 @@ jobs:
             backend-ci.yml
             frontend-ci.yml
             e2e-ci.yml
+            codeql.yml
+            secret-scanning.yml
           )
 
-          for attempt in $(seq 1 120); do
+          for attempt in $(seq 1 300); do
             all_passed=true
 
             for workflow in "${workflows[@]}"; do
@@ -75,11 +78,30 @@ jobs:
           echo "::error::Timed out waiting for CI"
           exit 1
 
+      - name: Reject high and critical CodeQL findings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          alerts=$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/code-scanning/alerts?state=open&ref=$GITHUB_REF&per_page=100" \
+            --jq '.[] | select(.rule.security_severity_level == "high" or .rule.security_severity_level == "critical") | {number, rule: .rule.id, severity: .rule.security_severity_level}')
+
+          if [[ -n "$alerts" ]]; then
+            echo "$alerts"
+            echo "::error::High or critical CodeQL findings detected"
+            exit 1
+          fi
+
+          echo "CodeQL security gate passed"
+
   publish-images:
     name: Publish ${{ matrix.service }}
     needs: verify-ci
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     permissions:
       contents: read
@@ -131,7 +153,7 @@ jobs:
             dockerfile="$SERVICE/src/main/docker/Dockerfile.jvm"
           fi
 
-          docker build \
+          docker build --pull \
             --file "$dockerfile" \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
@@ -140,6 +162,77 @@ jobs:
 
           echo "IMAGE=$image" >> "$GITHUB_ENV"
           echo "IMAGE_TAG=$tag" >> "$GITHUB_ENV"
+
+      - name: Scan image with Trivy
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p security-reports
+
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v carebridge-trivy-cache:/root/.cache/ \
+            -v "$PWD/security-reports:/reports" \
+            aquasec/trivy:0.69.3 image \
+            --timeout 20m \
+            --no-progress \
+            --skip-version-check \
+            --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --format json \
+            --output "/reports/${{ matrix.service }}-vulnerabilities.json" \
+            --exit-code 1 \
+            "$IMAGE:$IMAGE_TAG"
+
+      - name: Generate image SBOM
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v carebridge-trivy-cache:/root/.cache/ \
+            -v "$PWD/security-reports:/reports" \
+            aquasec/trivy:0.69.3 image \
+            --timeout 20m \
+            --no-progress \
+            --skip-version-check \
+            --format cyclonedx \
+            --output "/reports/${{ matrix.service }}.cdx.json" \
+            "$IMAGE:$IMAGE_TAG"
+
+          jq -e '.bomFormat == "CycloneDX" and (.components | length > 0)' \
+            "security-reports/${{ matrix.service }}.cdx.json"
+
+      - name: Set up Node.js for npm SBOM
+        if: matrix.service == 'carebridge-web'
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      - name: Generate npm SBOM
+        if: matrix.service == 'carebridge-web'
+        working-directory: carebridge-web
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          npm sbom --sbom-format=cyclonedx --package-lock-only \
+            --include=dev --include=optional --include=peer \
+            > ../security-reports/carebridge-web-npm.cdx.json
+
+          jq -e '.bomFormat == "CycloneDX" and (.components | length > 0)' \
+            ../security-reports/carebridge-web-npm.cdx.json
+
+      - name: Upload security reports
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: security-${{ matrix.service }}
+          path: security-reports/
+          retention-days: 30
+          if-no-files-found: warn
 
       - name: Authenticate to GHCR
         env:
