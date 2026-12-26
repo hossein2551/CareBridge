@@ -1,0 +1,6 @@
+ContainerAppConsoleLogs
+| where TimeGenerated > ago(1h)
+| where ContainerAppName startswith "carebridge-"
+| project TimeGenerated, ContainerAppName, Log
+| order by TimeGenerated desc
+| take 200
