@@ -1,0 +1,121 @@
+# DevSecOps and Software Supply Chain Security
+
+## Overview
+
+CareBridge integrates automated security controls into its continuous
+integration and delivery pipeline.
+
+## Security tools
+
+| Tool | Purpose |
+|---|---|
+| Trivy | Container vulnerability scanning |
+| CodeQL | Java, JavaScript and TypeScript security analysis |
+| Gitleaks | Git history secret detection |
+| Dependabot | Automated dependency update proposals |
+| CycloneDX | Software Bill of Materials |
+
+## Vulnerability remediation
+
+The initial container scans reported 19 HIGH findings and no CRITICAL
+findings.
+
+Remediation included:
+
+- Standardizing backend runtime images on Red Hat UBI 10 and Java 21.
+- Updating Alpine runtime packages in the frontend image.
+- Overriding the transitive Guava dependency to 33.7.2-jre.
+- Rebuilding and rescanning all four container images.
+
+| Service | Initial HIGH | Final HIGH | Final CRITICAL |
+|---|---:|---:|---:|
+| API | 8 | 0 | 0 |
+| Notification | 1 | 0 | 0 |
+| Audit | 1 | 0 | 0 |
+| Web | 9 | 0 | 0 |
+| Total | 19 | 0 | 0 |
+
+No vulnerability exceptions were introduced.
+
+## Continuous delivery security gates
+
+The delivery workflow requires successful backend, frontend,
+authenticated E2E, CodeQL and Gitleaks workflows for the same commit.
+
+Open HIGH and CRITICAL CodeQL findings block delivery.
+
+Each container image is scanned before publication to GHCR.
+HIGH or CRITICAL container findings prevent that image from being
+published.
+
+Security reports and CycloneDX SBOMs are retained as GitHub Actions
+artifacts for 30 days.
+
+## Software Bill of Materials
+
+Verified delivery run: 51929465932.
+
+| Report | Component entries |
+|---|---:|
+| API image | 399 |
+| Notification image | 370 |
+| Audit image | 390 |
+| Web runtime image | 72 |
+| Frontend npm dependencies | 119 |
+| Total | 1350 |
+
+The total includes components shared between services and does not
+represent unique dependencies.
+
+All four vulnerability reports and five SBOM reports were downloaded
+and validated.
+
+## Negative security testing
+
+Gitleaks detected a synthetic credential in an isolated temporary
+Git repository and returned the expected failure exit code.
+
+Trivy detected the previously vulnerable Guava dependency in an
+isolated test image and returned the expected failure exit code.
+
+Neither test fixture was committed to CareBridge or published to GHCR.
+
+## Dependency management
+
+Dependabot is configured for Maven, npm, Docker and GitHub Actions.
+Weekly update checks are configured without automatic merging.
+
+The configuration becomes active when it reaches the default branch.
+
+## Verification
+
+- Six GitHub Actions workflows passed.
+- Four container images passed HIGH and CRITICAL vulnerability scans.
+- No open CodeQL alerts were reported during the explicit branch check.
+- Local and CI Git history secret scans passed.
+- Five CycloneDX SBOM reports were generated and verified.
+- Both isolated negative scanner tests passed.
+
+## Limitations
+
+Security scanning cannot guarantee the absence of vulnerabilities.
+
+Container scans enforce HIGH and CRITICAL severity thresholds.
+Lower-severity findings are not covered by this delivery gate.
+
+Container images are gated individually, not as an atomic release.
+
+Negative scanner tests verify detection and failure behavior locally,
+not the complete remote delivery rejection path.
+
+Base image tags and security databases can change over time.
+The results describe the verified builds and scanning conditions.
+
+Dependabot activation remains pending until the configuration reaches
+the default branch.
+
+The npm SBOM inventories locked dependencies, not the exact contents
+of the compiled frontend bundle.
+
+CareBridge remains a portfolio and educational platform using
+synthetic healthcare data, not a certified production healthcare system.

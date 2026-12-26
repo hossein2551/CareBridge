@@ -799,3 +799,15 @@ Trace context is preserved across transactional outbox processing,
 RabbitMQ outages and publishing retries.
 
 See [Distributed Tracing and Structured Logging](docs/distributed-tracing.md).
+
+
+## DevSecOps
+
+CareBridge integrates CodeQL, Gitleaks, Trivy, Dependabot configuration
+and CycloneDX SBOM generation into its security and delivery workflow.
+
+Verified container scans reduced HIGH vulnerability findings from
+19 to 0, with no CRITICAL findings and no vulnerability exceptions.
+
+See [DevSecOps documentation](docs/devsecops.md) for implementation,
+verification results and limitations.
