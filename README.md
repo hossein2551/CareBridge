@@ -811,3 +811,20 @@ Verified container scans reduced HIGH vulnerability findings from
 
 See [DevSecOps documentation](docs/devsecops.md) for implementation,
 verification results and limitations.
+
+## Kubernetes Deployment
+
+CareBridge supports local Kubernetes deployment with:
+
+- Independent backend deployments and persistent infrastructure.
+- ConfigMaps, Secrets and health probes.
+- Horizontal API scaling.
+- Rolling updates and deployment rollback.
+- Verified database, message and identity persistence.
+- Authenticated end-to-end testing.
+- Transactional Outbox recovery during RabbitMQ outages.
+- Kubernetes manifest generation and script validation in CI.
+
+Continuous Delivery requires successful Kubernetes CI before publishing container images.
+
+See [Kubernetes Deployment](docs/kubernetes-deployment.md) for installation, recovery measurements, verification results and current limitations.

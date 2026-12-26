@@ -11,7 +11,7 @@ The environment includes:
 - RabbitMQ with persistent storage and automated bootstrap.
 - Keycloak authentication with persistent storage.
 - Services, ConfigMaps, Secrets and health probes.
-- CPU-based horizontal API scaling.
+- Optional CPU-based horizontal API scaling using Metrics Server and the local HPA manifest.
 
 ## Installation
 
@@ -26,7 +26,7 @@ Run from the repository root:
 
     .\scripts\start-kubernetes.ps1
 
-Existing credentials and persistent volumes are preserved.
+Existing credentials and persistent volumes are preserved during normal repeated installation when the original Secret remains available.
 RabbitMQ bootstrap definitions are stored in a Kubernetes Secret.
 
 ## Access
@@ -100,7 +100,7 @@ These are controlled local observations, not production guarantees.
 - Single-node local Kubernetes cluster.
 - No infrastructure-level high availability.
 - Ingress is prepared but not operationally verified.
-- NetworkPolicy enforcement is not verified.
+- NetworkPolicy enforcement was tested but was not effective in the local cluster. Policies are prepared but not applied.
 - Metrics Server uses insecure kubelet TLS for local testing.
 - Keycloak uses development mode and H2 storage.
 - Kubernetes Secrets do not guarantee encryption at rest.

@@ -39,6 +39,7 @@ jobs:
             e2e-ci.yml
             codeql.yml
             secret-scanning.yml
+            kubernetes-ci.yml
           )
 
           for attempt in $(seq 1 300); do
