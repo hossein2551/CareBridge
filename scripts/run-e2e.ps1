@@ -1,12 +1,22 @@
-param([switch]$Gateway)
+param([switch]$Gateway, [switch]$Kubernetes)
 
 $ErrorActionPreference = "Stop"
+
+if ($Kubernetes) {
+    $Gateway = $true
+}
 
 $api = if ($Gateway) { "http://localhost:5174/api" } else { "http://localhost:8181/api" }
 $auditApi = if ($Gateway) { "http://localhost:5174/api/audit/events" } else { "http://localhost:8183/api/audit/events" }
 $suffix = [Guid]::NewGuid().ToString("N").Substring(0, 10)
 
-if (-not $env:FULL_E2E_CLIENT_SECRET) {
+$e2eClientSecret = if ($Kubernetes) {
+    $env:KUBE_E2E_CLIENT_SECRET
+} else {
+    $env:FULL_E2E_CLIENT_SECRET
+}
+
+if (-not $e2eClientSecret) {
     throw "FULL_E2E_CLIENT_SECRET is required"
 }
 
@@ -16,7 +26,7 @@ $token = (Invoke-RestMethod `
     -Body @{
         grant_type = "client_credentials"
         client_id = "carebridge-e2e"
-        client_secret = $env:FULL_E2E_CLIENT_SECRET
+        client_secret = $e2eClientSecret
     }).access_token
 
 $headers = @{ Authorization = "Bearer $token" }
@@ -31,7 +41,12 @@ function Post-Json($path, $body) {
 }
 
 function Query($service, $user, $db, $sql) {
-    $result = docker compose -p carebridge-full -f docker-compose.full.yml exec -T $service psql -U $user -d $db -X -A -t -v ON_ERROR_STOP=1 -c $sql
+    if ($Kubernetes) {
+        $result = kubectl -n carebridge exec "${service}-0" -- psql -U $user -d $db -X -A -t -v ON_ERROR_STOP=1 -c $sql
+    }
+    else {
+        $result = docker compose -p carebridge-full -f docker-compose.full.yml exec -T $service psql -U $user -d $db -X -A -t -v ON_ERROR_STOP=1 -c $sql
+    }
 
     if ($LASTEXITCODE -ne 0) {
         throw "Database query failed: $service"

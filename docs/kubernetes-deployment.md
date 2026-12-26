@@ -1,0 +1,109 @@
+# Kubernetes Deployment
+
+## Overview
+
+CareBridge supports local Kubernetes deployment using Docker Desktop.
+
+The environment includes:
+
+- API, Notification Service, Audit Service and web gateway.
+- Three independent PostgreSQL databases.
+- RabbitMQ with persistent storage and automated bootstrap.
+- Keycloak authentication with persistent storage.
+- Services, ConfigMaps, Secrets and health probes.
+- CPU-based horizontal API scaling.
+
+## Installation
+
+Requirements:
+
+- Docker Desktop with Kubernetes enabled.
+- kubectl and PowerShell.
+- A default StorageClass.
+- Access to published CareBridge container images.
+
+Run from the repository root:
+
+    .\scripts\start-kubernetes.ps1
+
+Existing credentials and persistent volumes are preserved.
+RabbitMQ bootstrap definitions are stored in a Kubernetes Secret.
+
+## Access
+
+Run in separate terminals:
+
+    kubectl -n carebridge port-forward --address 127.0.0.1 service/web 5174:80
+    kubectl -n carebridge port-forward --address 127.0.0.1 service/keycloak 8280:8080
+
+Web: http://localhost:5174
+
+Keycloak: http://localhost:8280
+
+## Verification
+
+Configure the carebridge-e2e service account with the ADMIN realm role.
+Set KUBE_E2E_CLIENT_SECRET in the terminal running the tests.
+
+    .\scripts\run-e2e.ps1 -Kubernetes
+    .\scripts\test-kubernetes-outbox-recovery.ps1
+
+The recovery test temporarily stops RabbitMQ.
+Run it only in a dedicated development or test environment.
+
+## Verified capabilities
+
+| Capability | Result |
+|---|---|
+| Kubernetes manifest validation | Passed |
+| Installation against existing cluster | Passed |
+| Authenticated gateway communication | Passed |
+| Distributed event delivery | Passed |
+| FHIR R4 end-to-end verification | Passed |
+| Horizontal API scaling | Passed |
+| Rolling API update | Passed |
+| Manual deployment rollback | Passed |
+| Backend pod replacement | Passed |
+| PostgreSQL persistence | Passed |
+| RabbitMQ message persistence | Passed |
+| Keycloak user and role persistence | Passed |
+| RabbitMQ bootstrap from empty storage | Passed |
+| Transactional Outbox recovery | Passed |
+| Final functional regression | Passed |
+
+## Recovery measurements
+
+| Service | Pod replacement recovery |
+|---|---:|
+| API | 32.58 seconds |
+| Notification | 32.50 seconds |
+| Audit | 32.73 seconds |
+| Mean | 32.60 seconds |
+
+The rolling API update completed 62 successful requests
+with no observed failed requests.
+
+During a controlled RabbitMQ outage:
+
+- API readiness remained UP.
+- Consumer readiness changed to DOWN.
+- All backend liveness checks remained UP.
+- Appointment creation remained available.
+- The outbox event remained PENDING.
+- After recovery, the event became PUBLISHED.
+- Both consumers persisted exactly one record with the same event UUID.
+
+These are controlled local observations, not production guarantees.
+
+## Limitations
+
+- Single-node local Kubernetes cluster.
+- No infrastructure-level high availability.
+- Ingress is prepared but not operationally verified.
+- NetworkPolicy enforcement is not verified.
+- Metrics Server uses insecure kubelet TLS for local testing.
+- Keycloak uses development mode and H2 storage.
+- Kubernetes Secrets do not guarantee encryption at rest.
+- Complete clean installation from empty persistent volumes
+  has not been verified for all services.
+- No external cloud deployment or production certification.
