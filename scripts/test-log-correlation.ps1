@@ -75,8 +75,14 @@ $integrationSpans = @($trace.spans | Where-Object {
     }).Count -gt 0
 })
 
+$composeEnvArgs = @()
+
+if (Test-Path -LiteralPath ".env.full.local") {
+    $composeEnvArgs = @("--env-file", ".env.full.local")
+}
+
 $integrationRecords = @(
-    docker compose --env-file .env.full.local `
+    docker compose @composeEnvArgs `
         -p carebridge-full `
         -f docker-compose.full.yml `
         -f docker-compose.tracing.yml `

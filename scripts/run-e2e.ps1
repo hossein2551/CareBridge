@@ -293,12 +293,18 @@ WHERE "EventId" = '$audit';
 
     $integrationPassed = $false
 
+$composeEnvArgs = @()
+
+if (Test-Path -LiteralPath ".env.full.local") {
+    $composeEnvArgs = @("--env-file", ".env.full.local")
+}
+
     for ($i = 0; $i -lt 60; $i++) {
         if ($Kubernetes) {
             $rows = @($sql | kubectl -n carebridge exec -i integration-db-0 -- psql -U carebridge_integration_user -d carebridge_integration_db -X -A -t -v ON_ERROR_STOP=1)
         }
         else {
-            $rows = @($sql | docker compose --env-file .env.full.local -p carebridge-full -f docker-compose.full.yml exec -T integration-db psql -U carebridge_integration_user -d carebridge_integration_db -X -A -t -v ON_ERROR_STOP=1)
+            $rows = @($sql | docker compose @composeEnvArgs -p carebridge-full -f docker-compose.full.yml exec -T integration-db psql -U carebridge_integration_user -d carebridge_integration_db -X -A -t -v ON_ERROR_STOP=1)
         }
 
         if ($LASTEXITCODE -ne 0) {
