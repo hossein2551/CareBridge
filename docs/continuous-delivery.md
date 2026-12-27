@@ -84,3 +84,26 @@ Publication is performed per image and is not atomic across
 the complete release.
 
 See [Integration Service](integration-service.md).
+
+
+## Advanced FHIR release
+
+The subsequent phase 26 release passed 1162 backend tests
+with zero failures, errors or skipped tests.
+
+All eight CI workflows and Continuous Delivery succeeded.
+
+Delivery run 52169161034 published all five application
+images after the configured verification and security gates.
+
+The authenticated E2E workflow includes real JWT-based
+FHIR authorization tests and cross-language transformation
+verification.
+
+All five vulnerability reports contained zero reported
+HIGH or CRITICAL findings.
+
+Six CycloneDX SBOM reports contained 1548 component entries.
+
+These results do not establish production readiness,
+clinical certification or live Azure deployment.

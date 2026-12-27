@@ -41,7 +41,7 @@ CareBridge is a portfolio project exploring how a healthcare administration plat
 - Idempotent consumers and automated failure recovery.
 - Keycloak authentication and role-based authorization.
 - Vue 3 and TypeScript frontend.
-- 985 passing automated backend tests: 871 Java and 114 C# tests, with zero failures, errors or skipped tests.
+- 1,162 passing automated backend tests: 1,023 Java and 139 C# tests, with zero failures, errors or skipped tests.
 - Eight automated CI workflows and continuous delivery of five container images through GitHub Actions and GHCR.
 - Centralized monitoring with Prometheus and Grafana.
 
@@ -50,27 +50,27 @@ CareBridge uses fictional healthcare data and is intended as a software engineer
 ## Verified Release Baseline
 
 The following results were verified on December 27, 2026,
-for commit `cfee7cb3fc04f524fbb8af5b614397a63423896b`.
+for commit `8cec9e4949fe647c5a93390186a1b796ed252b21`.
 
 | Platform | Total | Passed | Failed | Errors | Skipped |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Java / Quarkus | 871 | 871 | 0 | 0 | 0 |
-| C# / .NET 10 | 114 | 114 | 0 | 0 | 0 |
-| **Total** | **985** | **985** | **0** | **0** | **0** |
+| Java / Quarkus | 1023 | 1023 | 0 | 0 | 0 |
+| C# / .NET 10 | 139 | 139 | 0 | 0 | 0 |
+| **Total** | **1162** | **1162** | **0** | **0** | **0** |
 
 - Eight successful CI workflows.
 - Five versioned container images published to GHCR.
 - Authenticated distributed Java-to-C# E2E verification.
-- Successful direct and gateway E2E tests against GHCR release images.
+- Successful authenticated direct and gateway E2E tests in CI.
 - Zero HIGH or CRITICAL findings in the five container vulnerability reports.
-- Six CycloneDX SBOM reports containing 1,481 component entries, including shared dependencies.
+- Six CycloneDX SBOM reports containing 1,548 component entries, including shared dependencies.
 
 Verification evidence:
 
-- [Java Backend CI](https://github.com/hossein2551/CareBridge/actions/runs/52100751347)
-- [.NET Integration CI](https://github.com/hossein2551/CareBridge/actions/runs/52100751402)
-- [Authenticated E2E CI](https://github.com/hossein2551/CareBridge/actions/runs/52100751494)
-- [Continuous Delivery](https://github.com/hossein2551/CareBridge/actions/runs/52100751491)
+- [Java Backend CI](https://github.com/hossein2551/CareBridge/actions/runs/52169161069)
+- [.NET Integration CI](https://github.com/hossein2551/CareBridge/actions/runs/52169161168)
+- [Authenticated E2E CI](https://github.com/hossein2551/CareBridge/actions/runs/52169161056)
+- [Continuous Delivery](https://github.com/hossein2551/CareBridge/actions/runs/52169161034)
 
 These results describe a verified demonstration release.
 They do not establish production readiness or regulatory compliance.
@@ -790,10 +790,19 @@ HTTP authorization tests use simulated identities rather than live Keycloak toke
 CareBridge exposes authenticated, read-only FHIR R4
 Patient, Organization and Appointment resources.
 
-The integration includes UTC timestamp conversion,
-database-level appointment overlap protection,
-concurrent booking protection and automated
-authenticated end-to-end verification.
+The integration includes:
+
+- Typed HAPI FHIR 9.0.1 resource models.
+- Database-backed search and paginated searchset Bundles.
+- Three experimental FHIR R4 resource profiles.
+- Resource validation and typed OperationOutcome responses.
+- Healthcare unit authorization and privacy controls.
+- UTC conversion and database-level appointment overlap protection.
+- Distributed Java-to-C# FHIR Appointment transformation.
+- Shared cross-language contracts and authenticated E2E verification.
+
+CareBridge implements a restricted read-only FHIR interface,
+not a complete or certified FHIR server.
 
 See [FHIR integration documentation](docs/fhir-integration.md)
 for supported endpoints, security, verification and limitations.

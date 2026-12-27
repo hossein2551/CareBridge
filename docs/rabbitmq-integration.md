@@ -1106,7 +1106,7 @@ supports the notification and audit queues only.
 Delivery remains at-least-once. Exactly-once broker delivery
 is not guaranteed.
 
-## Current automated test baseline
+## Historical cross-language test baseline
 
 The earlier 623-test table records a historical Java baseline.
 
@@ -1123,3 +1123,32 @@ RabbitMQ-specific tests.
 
 See [C# Integration Service](integration-service.md)
 for service configuration, API access and limitations.
+
+
+## Advanced FHIR event contract extension
+
+AppointmentCreated version 1 supports three optional
+fields: patientId, appointmentStartUtc and appointmentEndUtc.
+
+The fields must either all be present or all be absent.
+
+Extended events enable the C# integration service to
+produce a FHIR R4 Appointment representation.
+
+Legacy events remain compatible with the original
+transformation behavior.
+
+The event contract remains version 1.
+
+The phase 26 backend regression results were:
+
+| Platform | Passed | Failed | Errors | Skipped |
+| --- | ---: | ---: | ---: | ---: |
+| Java | 1023 | 0 | 0 | 0 |
+| C# | 139 | 0 | 0 | 0 |
+| Total | 1162 | 0 | 0 | 0 |
+
+These totals cover complete backend regression suites,
+not exclusively RabbitMQ tests.
+
+See [FHIR integration](fhir-integration.md).

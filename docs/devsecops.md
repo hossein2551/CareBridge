@@ -53,17 +53,17 @@ artifacts for 30 days.
 
 ## Software Bill of Materials
 
-Verified delivery run: 51929465932.
+Verified delivery run: 52169161034.
 
 | Report | Component entries |
 |---|---:|
-| API image | 399 |
+| API image | 466 |
 | Notification image | 370 |
 | Audit image | 390 |
 | Web runtime image | 72 |
 | Frontend npm dependencies | 119 |
 | C# Integration Service image | 131 |
-| Total | 1481 |
+| Total | 1548 |
 
 The total includes components shared between services and does not
 represent unique dependencies.
@@ -156,3 +156,22 @@ https://github.com/hossein2551/CareBridge/actions/runs/52100751491
 Zero HIGH and CRITICAL findings describe the verified scan results,
 not a guarantee that the application is free of vulnerabilities.
 Dependabot automated updates depend on the default branch configuration.
+
+
+## Advanced FHIR release security verification
+
+The five vulnerability reports from delivery run
+52169161034 contained zero reported CRITICAL, HIGH,
+MEDIUM, LOW or UNKNOWN findings.
+
+These results apply to the configured scanner scope,
+policy and vulnerability database at the time of scanning.
+
+All nine CI/CD workflows passed.
+
+The advanced FHIR implementation also includes real JWT
+authorization tests, healthcare unit isolation, restricted
+gateway routing and selected URL-attribute trace filtering.
+
+See [FHIR security and privacy](fhir-integration.md#security-and-privacy)
+for the implemented controls and their limitations.

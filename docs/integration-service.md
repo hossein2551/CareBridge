@@ -102,12 +102,36 @@ and invalid required fields are rejected.
 
 Unknown payload fields are tolerated for compatible extensions.
 
-The transformation produces a simulated external appointment
-representation containing the original event UUID, schema
+The transformation supports two compatible representations.
+
+Legacy events produce the original simulated external
+appointment envelope containing the event UUID, schema
 version, source system, external references, scheduled time
 and booked status.
 
-This representation is not an HL7 FHIR resource.
+The legacy envelope is not an HL7 FHIR resource.
+
+Extended version 1 events contain three additional fields:
+
+- patientId
+- appointmentStartUtc
+- appointmentEndUtc
+
+All three fields must be present together or absent together.
+The parser validates identifiers, UTC timestamps and
+chronological ordering.
+
+Extended events produce a FHIR R4 Appointment resource with
+the local CareBridge profile, patient and organization
+references, UTC start and end times, and booked status.
+
+The shared Java and C# transformation fixture is located at
+contracts/fhir/appointment-transformation-v1.json.
+
+This is an appointment-creation transformation, not a
+complete bidirectional FHIR synchronization service.
+
+See [FHIR integration](fhir-integration.md).
 
 ## 6. Database and idempotency
 
@@ -430,3 +454,27 @@ corrected, pending verification in the next CI run.
 - [Testing strategy](testing-strategy.md)
 - [Continuous Delivery](continuous-delivery.md)
 - [DevSecOps](devsecops.md)
+
+
+## Advanced FHIR verification baseline
+
+| Verification | Result |
+| --- | --- |
+| C# automated tests | 139/139 passed |
+| Java automated tests | 1023/1023 passed |
+| Combined backend tests | 1162/1162 passed |
+| C# FHIR-specific test cases | 25 |
+| Failures, errors and skipped tests | 0 |
+| CI/CD workflows | 9/9 passed |
+| Published application images | 5 |
+| Integration image HIGH findings | 0 |
+| Integration image CRITICAL findings | 0 |
+| Integration image SBOM entries | 131 |
+
+The C# test count was verified directly from the downloaded
+TRX artifact of Integration CI run 52169161168.
+
+The distributed E2E workflow verifies relevant FHIR fields
+against the Java API representation.
+
+The earlier release results remain historical evidence.

@@ -90,11 +90,42 @@ The Java count was verified from Surefire and Failsafe XML reports.
 The C# count was verified from the successful xUnit CI log.
 
 The original C# TRX artifact upload used an incorrect path.
-The upload configuration has been corrected and requires verification
-in the next CI run.
+The configuration was subsequently corrected and the
+phase 26 TRX artifact was downloaded and verified successfully.
 
 Authenticated E2E, browser tests and performance scenarios are
 reported separately from the 985 backend tests.
+
+## Advanced FHIR verified baseline
+
+| Service | Passed | Failed | Errors | Skipped |
+| --- | ---: | ---: | ---: | ---: |
+| Java API | 426 | 0 | 0 | 0 |
+| Java Notification Service | 262 | 0 | 0 | 0 |
+| Java Audit Service | 335 | 0 | 0 | 0 |
+| C# Integration Service | 139 | 0 | 0 | 0 |
+| Total | 1162 | 0 | 0 | 0 |
+
+The results were calculated directly from downloaded
+Surefire, Failsafe and TRX CI artifacts.
+
+Verification evidence:
+
+- Java Backend CI: 52169161069
+- C# Integration CI: 52169161168
+- Authenticated E2E CI: 52169161056
+- Continuous Delivery: 52169161034
+
+The C# results include 25 FHIR-specific test cases.
+
+FHIR verification covers resource mapping, validation,
+profiles, search, pagination, authorization, privacy,
+event contracts and cross-language transformation.
+
+All nine CI/CD workflows passed.
+
+Browser tests, performance scenarios and distributed E2E
+checks are reported separately from the 1162 backend tests.
 
 ## Limitations
 

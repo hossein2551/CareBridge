@@ -218,7 +218,7 @@ The frontend production build also passed.
 Backend CI run:
 https://github.com/hossein2551/CareBridge/actions/runs/51386855314
 
-### Current verified baseline
+### Historical cross-language baseline
 
 On December 27, 2026, commit
 `cfee7cb3fc04f524fbb8af5b614397a63423896b`
@@ -230,6 +230,26 @@ or skipped tests.
 All eight CI workflows and Continuous Delivery passed.
 Five container images were published to GHCR and verified
 through authenticated distributed E2E tests.
+
+### Advanced FHIR verified baseline
+
+The phase 26 implementation passed 1023 Java tests and
+139 C# tests, for a combined total of 1162 backend tests.
+
+No failures, errors or skipped tests were reported.
+
+All eight CI workflows and Continuous Delivery passed.
+Five application images were published to GHCR.
+
+The Java API now provides typed FHIR R4 resources,
+database-backed search, paginated Bundles, experimental
+profiles and resource validation.
+
+Extended AppointmentCreated events support FHIR Appointment
+transformation in the independent C# integration service.
+
+See [FHIR integration](fhir-integration.md) for the
+supported contract, security controls and limitations.
 
 ## 9. Current Limitations
 

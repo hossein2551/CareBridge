@@ -49,5 +49,19 @@ The generated contracts have also been validated locally using Redocly CLI.
 
 Some documentation lint warnings remain.
 Not every response has a detailed schema.
-FHIR support remains a limited read-only R4 integration.
+FHIR support remains a restricted read-only R4 integration, including search and paginated Bundles.
 OpenAPI documentation does not replace runtime authorization.
+
+## Advanced FHIR contracts
+
+The FHIR OpenAPI contract covers seven endpoints,
+including the public CapabilityStatement, three resource
+read endpoints and three resource search endpoints.
+
+Automated contract tests verify operation identifiers,
+FHIR response media types and supported search parameters.
+
+The OpenAPI response schemas do not describe every
+FHIR resource element or profile constraint.
+
+See [FHIR integration](fhir-integration.md).
