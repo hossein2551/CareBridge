@@ -189,14 +189,15 @@ AND "EventType" = 'AppointmentCreated'
 AND "SourceService" = 'carebridge-api'
 AND "Status" = 'Processed'
 AND "ProcessedAt" IS NOT NULL
-AND "TransformedPayload"->>'schemaVersion' = '1'
-AND "TransformedPayload"->>'eventId' = '$eventId'
-AND "TransformedPayload"->>'eventType' = 'AppointmentCreated'
-AND "TransformedPayload"->>'sourceSystem' = 'carebridge-api'
 AND "TransformedPayload"->>'resourceType' = 'Appointment'
-AND "TransformedPayload"->>'externalReference' = '$id'
-AND "TransformedPayload"->>'organizationReference' = '$($unit.id)'
-AND "TransformedPayload"->>'status' = 'booked';
+AND "TransformedPayload"->>'id' = '$id'
+AND "TransformedPayload"->>'status' = 'booked'
+AND "TransformedPayload"->'meta'->'profile' ? 'https://carebridge.example/fhir/StructureDefinition/carebridge-appointment'
+AND "TransformedPayload"#>>'{participant,0,actor,reference}' = 'Patient/$($patient.id)'
+AND "TransformedPayload"#>>'{participant,0,status}' = 'needs-action'
+AND "TransformedPayload"#>>'{supportingInformation,0,reference}' = 'Organization/$($unit.id)'
+AND ("TransformedPayload"->>'start')::timestamptz = ('$($start.ToString("yyyy-MM-ddTHH:mm:ss"))'::timestamp AT TIME ZONE 'Europe/Stockholm')
+AND ("TransformedPayload"->>'end')::timestamptz = ('$($end.ToString("yyyy-MM-ddTHH:mm:ss"))'::timestamp AT TIME ZONE 'Europe/Stockholm');
 "@
 
     $integration = Query "integration-db" `
