@@ -12,6 +12,7 @@ if (-not $env:FULL_E2E_CLIENT_SECRET) {
     . "$PSScriptRoot\setup-e2e-auth.ps1"
 }
 
+Start-Sleep -Milliseconds 100
 $adminToken = (Invoke-RestMethod -Method Post `
     -Uri "$base/realms/master/protocol/openid-connect/token" `
     -Body @{
@@ -23,6 +24,7 @@ $adminToken = (Invoke-RestMethod -Method Post `
 
 $kcHeaders = @{ Authorization = "Bearer $adminToken" }
 
+Start-Sleep -Milliseconds 100
 $apiToken = (Invoke-RestMethod -Method Post `
     -Uri $tokenUrl -Body @{
         grant_type = "client_credentials"
@@ -31,6 +33,7 @@ $apiToken = (Invoke-RestMethod -Method Post `
     }).access_token
 
 function Post-Api($route, $body) {
+    Start-Sleep -Milliseconds 100
     Invoke-RestMethod -Method Post `
         -Uri "$gateway/api/$route" `
         -Headers @{ Authorization = "Bearer $apiToken" } `
@@ -56,6 +59,7 @@ function Assert-Status($route, $token, $expected) {
     }
 
     try {
+        Start-Sleep -Milliseconds 100
         $response = Invoke-WebRequest `
             -Uri "$gateway/fhir/$route" `
             -Headers $headers -UseBasicParsing `
@@ -74,6 +78,7 @@ function Assert-Status($route, $token, $expected) {
 }
 
 function Assert-Search($type, $id, $token, $expected) {
+    Start-Sleep -Milliseconds 100
     $response = Invoke-WebRequest `
         -Uri "$gateway/fhir/${type}?_id=$id" `
         -Headers @{ Authorization = "Bearer $token" } `
@@ -147,6 +152,18 @@ try {
     Write-Host "ADMIN AND AUTHENTICATION: PASSED"
 
     foreach ($roleName in @("DOCTOR", "NURSE")) {
+
+        $adminToken = (Invoke-RestMethod -Method Post `
+            -Uri "$base/realms/master/protocol/openid-connect/token" `
+            -Body @{
+                grant_type = "password"
+                client_id = "admin-cli"
+                username = "admin"
+                password = $env:FULL_KEYCLOAK_ADMIN_PASSWORD
+            }).access_token
+
+        $kcHeaders = @{ Authorization = "Bearer $adminToken" }
+
         $name = "fhir-security-$marker-$($roleName.ToLower())"
         $secret = [guid]::NewGuid().ToString("N")
 
@@ -164,12 +181,14 @@ try {
             optionalClientScopes = @()
         }
 
+        Start-Sleep -Milliseconds 100
         Invoke-RestMethod -Method Post `
             -Uri "$realm/clients" `
             -Headers $kcHeaders `
             -ContentType "application/json" `
             -Body ($client | ConvertTo-Json -Depth 10) | Out-Null
 
+        Start-Sleep -Milliseconds 100
         $id = (Invoke-RestMethod `
             -Uri "$realm/clients?clientId=$name" `
             -Headers $kcHeaders).id
@@ -178,14 +197,17 @@ try {
 
         $clients += $id
 
+        Start-Sleep -Milliseconds 100
         $account = Invoke-RestMethod `
             -Uri "$realm/clients/$id/service-account-user" `
             -Headers $kcHeaders
 
+        Start-Sleep -Milliseconds 100
         $role = Invoke-RestMethod `
             -Uri "$realm/roles/$roleName" `
             -Headers $kcHeaders
 
+        Start-Sleep -Milliseconds 100
         Invoke-RestMethod -Method Post `
             -Uri "$realm/users/$($account.id)/role-mappings/realm" `
             -Headers $kcHeaders `
@@ -203,12 +225,14 @@ try {
             }
         }
 
+        Start-Sleep -Milliseconds 100
         Invoke-RestMethod -Method Post `
             -Uri "$realm/clients/$id/protocol-mappers/models" `
             -Headers $kcHeaders `
             -ContentType "application/json" `
             -Body ($mapper | ConvertTo-Json -Depth 10) | Out-Null
 
+        Start-Sleep -Milliseconds 100
         $token = (Invoke-RestMethod -Method Post `
             -Uri $tokenUrl -Body @{
                 grant_type = "client_credentials"
@@ -249,6 +273,7 @@ finally {
     }
 
     foreach ($id in $clients) {
+        Start-Sleep -Milliseconds 100
         Invoke-RestMethod -Method Delete `
             -Uri "$realm/clients/$id" `
             -Headers $kcHeaders | Out-Null
