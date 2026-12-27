@@ -62,12 +62,13 @@ Verified delivery run: 51929465932.
 | Audit image | 390 |
 | Web runtime image | 72 |
 | Frontend npm dependencies | 119 |
-| Total | 1350 |
+| C# Integration Service image | 131 |
+| Total | 1481 |
 
 The total includes components shared between services and does not
 represent unique dependencies.
 
-All four vulnerability reports and five SBOM reports were downloaded
+All five vulnerability reports and six SBOM reports were downloaded
 and validated.
 
 ## Negative security testing
@@ -119,3 +120,39 @@ of the compiled frontend bundle.
 
 CareBridge remains a portfolio and educational platform using
 synthetic healthcare data, not a certified production healthcare system.
+## Cross-language release security verification
+
+Verified on December 27, 2026.
+
+Release commit: `cfee7cb3fc04f524fbb8af5b614397a63423896b`.
+
+| Container image | HIGH | CRITICAL | SBOM entries |
+| --- | ---: | ---: | ---: |
+| Java API | 0 | 0 | 399 |
+| Notification Service | 0 | 0 | 370 |
+| Audit Service | 0 | 0 | 390 |
+| C# Integration Service | 0 | 0 | 131 |
+| Web | 0 | 0 | 72 |
+
+The separate frontend npm SBOM contains 119 component entries.
+
+All six SBOM reports contain 1,481 entries in total.
+Shared dependencies may appear in multiple reports.
+
+The security pipeline includes:
+
+- CodeQL analysis for Java, JavaScript/TypeScript and C#.
+- Gitleaks secret scanning.
+- Trivy container vulnerability scanning.
+- NuGet dependency vulnerability checks.
+- Dependabot configuration for Maven, npm, NuGet, Docker and GitHub Actions.
+- CycloneDX software bills of materials.
+- Eight successful CI workflows required before release publication.
+- Five versioned GHCR container images.
+
+Verification:
+https://github.com/hossein2551/CareBridge/actions/runs/52100751491
+
+Zero HIGH and CRITICAL findings describe the verified scan results,
+not a guarantee that the application is free of vulnerabilities.
+Dependabot automated updates depend on the default branch configuration.

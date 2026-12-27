@@ -10,7 +10,7 @@ distributed recovery and application performance.
 |---|---|---|
 | Unit testing | JUnit 5, Mockito | Business logic and isolated components |
 | Application testing | Quarkus Test, REST Assured | REST endpoints, persistence and authorization |
-| Database integration | Testcontainers, PostgreSQL 18.4, Flyway | Fresh database migrations for all three backend services |
+| Database integration | Testcontainers, PostgreSQL 18.4, Flyway | Fresh Flyway database migrations for the three Java backend services |
 | Messaging integration | Testcontainers, RabbitMQ | Routing, dead-letter queues and message persistence |
 | Contract testing | JSON Schema, NetworkNT | AppointmentCreated producer and consumer compatibility |
 | API contracts | OpenAPI | REST API structure and documented operations |
@@ -76,7 +76,25 @@ Commit e7fff82 produced 868 passing backend tests with zero failures,
 errors or skipped tests. All four CI/CD workflows passed.
 
 Three additional tests were subsequently restored and passed locally.
-Their CI results must be verified before updating the baseline.
+These tests were subsequently verified in GitHub Actions.
+
+### Verified cross-language baseline
+
+Commit `cfee7cb3fc04f524fbb8af5b614397a63423896b`
+produced 871 passing Java tests and 114 passing C# tests.
+
+All 985 tests passed with zero failures, errors or skipped tests.
+All eight CI workflows and Continuous Delivery passed.
+
+The Java count was verified from Surefire and Failsafe XML reports.
+The C# count was verified from the successful xUnit CI log.
+
+The original C# TRX artifact upload used an incorrect path.
+The upload configuration has been corrected and requires verification
+in the next CI run.
+
+Authenticated E2E, browser tests and performance scenarios are
+reported separately from the 985 backend tests.
 
 ## Limitations
 

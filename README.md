@@ -1,6 +1,6 @@
 # CareBridge
 
-**A full-stack healthcare management and event-driven integration demo built with Java, Quarkus, PostgreSQL, RabbitMQ, Vue 3, TypeScript, and Keycloak.**
+**A full-stack healthcare management and event-driven integration demo built with Java, Quarkus, C#, ASP.NET Core, PostgreSQL, RabbitMQ, Vue 3, TypeScript, and Keycloak.**
 
 CareBridge is a portfolio project exploring how a healthcare administration platform can manage patients, healthcare units, and appointments through a secured REST API and a web interface. It demonstrates full-stack development, relational data modeling, authentication, role-based authorization, database migrations, and automated testing.
 
@@ -34,25 +34,72 @@ CareBridge is a portfolio project exploring how a healthcare administration plat
 
 ## Project Highlights
 
-- Three independent Java 21 / Quarkus backend services.
-- Three service-owned PostgreSQL databases.
+- Four independent backend services: three Java 21 / Quarkus services and one C# / ASP.NET Core .NET 10 integration service.
+- Four service-owned PostgreSQL databases.
 - Event-driven integration using RabbitMQ.
 - Transactional Outbox and at-least-once delivery.
 - Idempotent consumers and automated failure recovery.
 - Keycloak authentication and role-based authorization.
 - Vue 3 and TypeScript frontend.
-- 623 passing automated backend tests, including 79 integration tests.
-- Automated backend and frontend CI using GitHub Actions.
+- 985 passing automated backend tests: 871 Java and 114 C# tests, with zero failures, errors or skipped tests.
+- Eight automated CI workflows and continuous delivery of five container images through GitHub Actions and GHCR.
 - Centralized monitoring with Prometheus and Grafana.
 
 CareBridge uses fictional healthcare data and is intended as a software engineering portfolio project.
+
+## Verified Release Baseline
+
+The following results were verified on December 27, 2026,
+for commit `cfee7cb3fc04f524fbb8af5b614397a63423896b`.
+
+| Platform | Total | Passed | Failed | Errors | Skipped |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Java / Quarkus | 871 | 871 | 0 | 0 | 0 |
+| C# / .NET 10 | 114 | 114 | 0 | 0 | 0 |
+| **Total** | **985** | **985** | **0** | **0** | **0** |
+
+- Eight successful CI workflows.
+- Five versioned container images published to GHCR.
+- Authenticated distributed Java-to-C# E2E verification.
+- Successful direct and gateway E2E tests against GHCR release images.
+- Zero HIGH or CRITICAL findings in the five container vulnerability reports.
+- Six CycloneDX SBOM reports containing 1,481 component entries, including shared dependencies.
+
+Verification evidence:
+
+- [Java Backend CI](https://github.com/hossein2551/CareBridge/actions/runs/52100751347)
+- [.NET Integration CI](https://github.com/hossein2551/CareBridge/actions/runs/52100751402)
+- [Authenticated E2E CI](https://github.com/hossein2551/CareBridge/actions/runs/52100751494)
+- [Continuous Delivery](https://github.com/hossein2551/CareBridge/actions/runs/52100751491)
+
+These results describe a verified demonstration release.
+They do not establish production readiness or regulatory compliance.
+
+## C# Integration Service
+
+The independent integration service uses ASP.NET Core .NET 10,
+Clean Architecture, Entity Framework Core, PostgreSQL and RabbitMQ.
+
+It consumes AppointmentCreated events published by the Java API,
+validates the event contract and transforms the payload into a
+simulated external integration format.
+
+The service implements idempotent persistence, manual acknowledgements,
+retry with exponential backoff and jitter, dead-letter routing,
+Keycloak JWT authorization, OpenAPI, health checks, Prometheus
+metrics and OpenTelemetry distributed tracing.
+
+Its integration records are accessible through an ADMIN-only REST API.
+No real external healthcare system receives these records.
+
+See [Integration Service documentation](docs/integration-service.md).
 
 ## Tech stack
 
 | Layer | Technology |
 | --- | --- |
-| Backend | Java 21, Quarkus, REST APIs, Hibernate ORM with Panache |
-| Database | PostgreSQL, Flyway migrations |
+| Backend | Java 21, Quarkus, C#, ASP.NET Core .NET 10, REST APIs, Hibernate ORM with Panache, EF Core |
+| Database | PostgreSQL, Flyway and EF Core migrations |
 | Authentication and authorization | Keycloak, OpenID Connect, role-based access control |
 | Frontend | Vue 3, TypeScript, Vite, Vue Router |
 | Testing | JUnit 5, Mockito, REST Assured, Quarkus Test, Quarkus Test Security |
@@ -61,7 +108,7 @@ CareBridge uses fictional healthcare data and is intended as a software engineer
 | Infrastructure | Docker, Docker Compose |
 | Scheduling | Quarkus Scheduler |
 | Monitoring | Micrometer, Prometheus, Grafana |
-| Continuous integration | GitHub Actions, Maven Surefire, Maven Failsafe |
+| CI/CD | GitHub Actions, Maven Surefire, Maven Failsafe, xUnit, GHCR |
 
 ## Repository structure
 
@@ -88,7 +135,7 @@ CareBridge/
 
 See the [detailed system architecture](docs/architecture.md) for design decisions, event flows, failure recovery and architectural trade-offs.
 
-CareBridge is a distributed healthcare integration platform built around three independently running backend services. Each service owns its PostgreSQL database and communicates through well-defined interfaces.
+CareBridge is a distributed healthcare integration platform built around four independently running backend services. Each service owns its PostgreSQL database and communicates through well-defined interfaces.
 
 ```mermaid
 flowchart TD
@@ -124,7 +171,7 @@ flowchart TD
 | Prometheus | Collection of application and infrastructure metrics |
 | Grafana | Centralized visualization of service health and performance |
 
-The architecture separates business operations, notification processing and audit persistence. Consumers do not directly access the core API database.
+The architecture separates business operations, notification processing, audit persistence and external-format event transformation. Consumers do not directly access the core API database.
 
 ## Event-driven integration
 
@@ -382,7 +429,7 @@ $env:QUARKUS_DATASOURCE_PASSWORD = (New-Object System.Net.NetworkCredential("", 
 
 Start Keycloak locally on `http://localhost:8180` and configure the development realm `carebridge` and the public client `carebridge-web` with PKCE. Set appropriate redirect URLs for `http://localhost:5173`, and configure the `ADMIN`, `DOCTOR`, and `NURSE` realm roles. Ensure your backend's OIDC configuration matches the Keycloak realm and client settings.
 
-**Note:** This repository does not currently include an automated Keycloak setup or a one-command deployment configuration; local service configuration is required.
+**Note:** These instructions describe manual local development. The full Docker environment also provides automated startup and Keycloak integration configuration.
 
 ### 4. Start the backend
 
@@ -463,7 +510,7 @@ Endpoints are protected according to the backend's authorization rules.
 
 ## Monitoring and Observability
 
-All three backend services expose Micrometer metrics collected by Prometheus and visualized through a provisioned Grafana dashboard.
+The three Java services expose Micrometer metrics, while the C# integration service exposes prometheus-net metrics. Prometheus collects metrics from all four services, with provisioned Grafana dashboards.
 
 | Component | Local URL |
 | --- | --- |
@@ -497,7 +544,7 @@ $env:GRAFANA_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new("", $password)
 docker compose -p carebridge-monitoring -f infrastructure/docker-compose.monitoring.yml up -d
 ```
 
-Start all three backend services in development mode.
+Start the three Java backend services and the C# integration service in development mode.
 
 Open the dashboard at:
 
@@ -543,7 +590,7 @@ Run the backend test suite from `carebridge-api` after configuring the test data
 mvn test
 ```
 
-### Regression test results
+### Historical regression test results
 
 The following results were verified through GitHub Actions on December 23, 2026.
 
@@ -690,7 +737,7 @@ Healthcare unit directory with search and patient relationships.
 
 ![CareBridge Grafana Dashboard](docs/screenshots/monitoring.png)
 
-The Grafana dashboard provides centralized monitoring of all three backend services using Prometheus and Micrometer.
+The original Grafana dashboard provides monitoring of the three Java services. A separate dashboard monitors the C# integration service.
 
 The screenshot shows all services running during controlled local demonstration traffic, including HTTP request rates, response times, server errors, CPU usage, JVM memory, database connections and JVM threads.
 
@@ -753,7 +800,7 @@ for supported endpoints, security, verification and limitations.
 
 ## Complete Docker Environment
 
-CareBridge supports a complete 11-container environment
+CareBridge supports a complete multi-container environment
 with a single PowerShell startup command.
 
 See the [Full Docker Environment guide](docs/docker-environment.md)
@@ -793,7 +840,7 @@ See [Resilience and Fault Tolerance](docs/resilience.md) for circuit breaker, bu
 
 CareBridge uses OpenTelemetry, Jaeger, W3C Trace Context
 and structured JSON logging to observe asynchronous event
-processing across all three backend services.
+processing across all four backend services.
 
 Trace context is preserved across transactional outbox processing,
 RabbitMQ outages and publishing retries.

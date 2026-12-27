@@ -107,3 +107,21 @@ These are controlled local observations, not production guarantees.
 - Complete clean installation from empty persistent volumes
   has not been verified for all services.
 - No external cloud deployment or production certification.
+
+## C# integration extension
+
+The local Kubernetes environment includes the C# Integration
+Service Deployment, Service, ConfigMap and independent
+PostgreSQL StatefulSet.
+
+Authenticated event delivery, application replacement,
+database persistence and broker recovery were verified.
+
+The integration deployment was tested using a locally
+available container image. Published-image installation
+on a fresh cluster remains unverified.
+
+Network isolation for the integration service requires
+additional configuration and verification.
+
+See [Integration Service](integration-service.md).

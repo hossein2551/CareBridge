@@ -64,3 +64,23 @@ registry-enforced immutable tags.
 
 The environment uses synthetic healthcare data and is not
 intended for clinical production use.
+
+## Cross-language release extension
+
+The delivery pipeline now requires eight successful CI workflows
+and publishes five versioned container images, including the
+C# Integration Service.
+
+The verified December 27, 2026 release passed all 985 backend
+tests and authenticated direct and gateway E2E verification.
+
+All five published images were pulled from GHCR and their OCI
+source and revision labels were verified.
+
+The release Compose configuration includes the integration
+service and its independent PostgreSQL database.
+
+Publication is performed per image and is not atomic across
+the complete release.
+
+See [Integration Service](integration-service.md).

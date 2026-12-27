@@ -87,3 +87,19 @@ The gateway is distributed through the existing frontend image.
 - Request IDs do not yet provide distributed tracing.
 - NGINX error logs may contain request URLs.
 - The rate limiting test is not a full performance benchmark.
+
+## Integration Service routing
+
+The gateway routes /api/integrations requests to the
+C# Integration Service using the existing rate limiting
+and request correlation configuration.
+
+Integration REST endpoints require an authenticated
+ADMIN identity.
+
+Management endpoints are not exposed through the gateway.
+
+Authenticated integration requests and anonymous access
+rejection were verified using the published release images.
+
+See [Integration Service](integration-service.md).

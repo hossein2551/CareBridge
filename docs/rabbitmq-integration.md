@@ -948,7 +948,7 @@ Detailed test execution times are documented in the [Audit Service README](../ca
 
 ## Monitoring and Observability
 
-All three backend services expose Micrometer metrics collected by Prometheus.
+The three Java backend services expose Micrometer metrics collected by Prometheus. The C# integration service exposes prometheus-net metrics.
 
 Grafana provides a shared dashboard with eight panels covering service availability, HTTP traffic, response times, server errors, CPU, JVM memory, database connections and JVM threads.
 
@@ -1060,3 +1060,66 @@ transfer under every broker failure. Replay follows at-least-once delivery
 semantics and may produce duplicates during interrupted acknowledgements.
 Replaying an unchanged invalid message may return it to the dead-letter queue.
 HTTP authorization tests use simulated identities rather than live Keycloak tokens.
+
+## C# Integration Service
+
+The independent .NET 10 integration service consumes
+AppointmentCreated events from the Java API.
+
+| Messaging component | Name |
+| --- | --- |
+| Source exchange | carebridge.events |
+| Routing key | appointment.created |
+| Consumer queue | carebridge.integration |
+| Dead-letter exchange | carebridge.dead-letter |
+| Dead-letter queue | carebridge.integration.dlq |
+| Replay exchange | carebridge.replay.integration |
+
+The consumer validates the event version, UUID, metadata and
+JSON payload before transforming the event.
+
+The original event UUID is preserved in the service-owned
+PostgreSQL database. A unique database constraint prevents
+duplicate integration records.
+
+Successful deliveries are acknowledged after persistence.
+Temporary processing failures trigger reconnection with
+exponential backoff and jitter. Invalid messages are rejected
+without requeueing and routed to the dead-letter queue.
+
+Verified scenarios include:
+
+- Java-to-C# distributed event delivery.
+- Duplicate and concurrent event processing.
+- Invalid event rejection and dead-letter routing.
+- Temporary database write failure and automatic recovery.
+- RabbitMQ interruption and recovery.
+- Database commit followed by acknowledgement failure.
+- Kubernetes outbox recovery across all consumers.
+- Cross-language OpenTelemetry trace propagation.
+- Authenticated E2E verification using GHCR release images.
+
+Integration replay is supported through its dedicated broker
+exchange. The existing administrative replay REST endpoint
+supports the notification and audit queues only.
+
+Delivery remains at-least-once. Exactly-once broker delivery
+is not guaranteed.
+
+## Current automated test baseline
+
+The earlier 623-test table records a historical Java baseline.
+
+On December 27, 2026, the verified backend test results were:
+
+| Platform | Passed | Failed | Errors | Skipped |
+| --- | ---: | ---: | ---: | ---: |
+| Java | 871 | 0 | 0 | 0 |
+| C# | 114 | 0 | 0 | 0 |
+| Total | 985 | 0 | 0 | 0 |
+
+These totals cover the complete backend test suites, not only
+RabbitMQ-specific tests.
+
+See [C# Integration Service](integration-service.md)
+for service configuration, API access and limitations.

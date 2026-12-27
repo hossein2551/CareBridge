@@ -3,7 +3,7 @@
 ## Overview
 
 CareBridge uses OpenTelemetry and Jaeger to trace asynchronous
-event processing across its three backend services.
+event processing across its four backend services.
 
 The implementation connects authenticated HTTP requests,
 transactional outbox events, RabbitMQ publishing attempts,
@@ -95,3 +95,19 @@ The authenticated E2E workflow includes these checks.
   telemetry transport require additional configuration.
 - Distributed tracing provides observability, not delivery guarantees.
 - The environment uses synthetic healthcare data.
+
+## Java-to-C# distributed tracing
+
+The C# Integration Service extracts W3C trace context from
+RabbitMQ message headers and creates a consumer span linked
+to the Java producer span.
+
+Cross-language verification covers the original event UUID,
+trace identifiers, parent span, processing result and
+acknowledgement action.
+
+Normal delivery and controlled broker outage recovery were
+verified using Jaeger. Structured C# logs were correlated
+with the corresponding consumer span.
+
+See [Integration Service](integration-service.md).

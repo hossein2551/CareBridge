@@ -19,6 +19,10 @@ flowchart LR
     AQ --> AS[Audit Service]
     NS --> DB2[(Notification Database)]
     AS --> DB3[(Audit Database)]
+    MQ --> IS[C# Integration Service]
+    IS --> DB4[(Integration Database)]
+    KC -. Token validation .-> IS
+    ADMIN --> IS
     KC -. Token validation .-> AS
     ADMIN[Administrator] --> AS
 ```
@@ -30,6 +34,7 @@ flowchart LR
 | Core API | Patients, healthcare units, appointments and event publication | carebridge_db |
 | Notification Service | Simulated notification processing | carebridge_notification_db |
 | Audit Service | Audit event persistence and protected read-only access | carebridge_audit_db |
+| Integration Service | Event validation and simulated external-format transformation | carebridge_integration_db |
 
 Each backend service has its own application lifecycle, database configuration and automated test suite.
 
@@ -66,6 +71,33 @@ sequenceDiagram
         AS-->>MQ: Acknowledge after commit
     end
 ```
+
+### Cross-language event processing
+
+```mermaid
+sequenceDiagram
+    participant API as Java API
+    participant MQ as RabbitMQ
+    participant IS as C# Integration Service
+    participant DB as Integration PostgreSQL
+
+    API->>MQ: AppointmentCreated
+    MQ->>IS: Deliver event with UUID
+    IS->>IS: Validate and transform
+    IS->>DB: Persist with unique event ID
+    DB-->>IS: Commit successful
+    IS-->>MQ: Manual acknowledgement
+```
+
+The integration service uses ASP.NET Core .NET 10,
+Clean Architecture and Entity Framework Core.
+
+It preserves the original event UUID. Duplicate deliveries
+do not create additional integration records.
+
+Temporary processing failures trigger reconnection with
+exponential backoff and jitter. Invalid messages are rejected
+and routed to the integration dead-letter queue.
 
 ## 4. Architectural Decisions
 
@@ -106,7 +138,7 @@ Exactly-once message delivery is not guaranteed.
 
 ### Asynchronous Communication
 
-RabbitMQ separates appointment creation from notification and audit processing.
+RabbitMQ separates appointment creation from notification, audit and external-format integration processing.
 
 A temporary consumer outage does not require the Core API to synchronously wait for the unavailable consumer.
 
@@ -140,6 +172,10 @@ Authorization is enforced by backend services rather than relying exclusively on
 
 Credentials are supplied through environment variables.
 
+The Integration Service validates JWT issuer, audience,
+signature and expiration. Its read-only REST endpoints
+require the ADMIN role.
+
 ## 7. Observability
 
 ```mermaid
@@ -150,15 +186,23 @@ flowchart LR
     GRAFANA[Grafana :3001] -->|PromQL queries| PROM
 ```
 
-Prometheus scrapes Micrometer metrics from the three backend services.
+Prometheus scrapes Micrometer metrics from the three Java services and prometheus-net metrics from the C# integration service.
 
 Grafana provides a shared dashboard for availability, HTTP traffic, response times, server errors, CPU, JVM memory, database connections and JVM threads.
 
 The monitoring configuration is version-controlled and provisioned through Docker Compose.
 
+The C# service exposes Prometheus metrics on management
+port 9103 in the full Docker environment and has a dedicated
+Grafana dashboard.
+
+OpenTelemetry and W3C Trace Context connect Java publishing
+spans with C# consumer spans. Structured logs contain
+trace correlation identifiers.
+
 ## 8. Automated Quality Assurance
 
-Verified GitHub Actions results from December 23, 2026:
+Historical GitHub Actions results from December 23, 2026:
 
 | Service | Regular tests | Integration tests |
 | --- | ---: | ---: |
@@ -174,13 +218,26 @@ The frontend production build also passed.
 Backend CI run:
 https://github.com/hossein2551/CareBridge/actions/runs/51386855314
 
+### Current verified baseline
+
+On December 27, 2026, commit
+`cfee7cb3fc04f524fbb8af5b614397a63423896b`
+passed 871 Java tests and 114 C# tests.
+
+All 985 backend tests passed without failures, errors
+or skipped tests.
+
+All eight CI workflows and Continuous Delivery passed.
+Five container images were published to GHCR and verified
+through authenticated distributed E2E tests.
+
 ## 9. Current Limitations
 
 - Synthetic healthcare data only.
 - Simulated notifications rather than real email or SMS delivery.
 - No guarantee of exactly-once message delivery.
-- No verified dead-letter queue or administrative replay implementation.
-- No complete authenticated end-to-end verification across all services.
+- Service-specific dead-letter queues are implemented. Administrative replay supports notification and audit queues; integration replay is available through the broker.
+- Authenticated cross-service E2E tests are implemented, but do not cover every possible production failure scenario.
 - Local development monitoring rather than hardened production monitoring.
 - No automated production deployment.
 - No completed healthcare regulatory compliance assessment.
@@ -191,3 +248,4 @@ https://github.com/hossein2551/CareBridge/actions/runs/51386855314
 - [RabbitMQ integration](rabbitmq-integration.md)
 - [Notification Service](../carebridge-notification-service/README.md)
 - [Audit Service](../carebridge-audit-service/README.md)
+- [C# Integration Service](integration-service.md)

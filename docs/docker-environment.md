@@ -60,7 +60,7 @@ Stopping preserves database volumes.
 - HL7 FHIR R4 resource retrieval
 - Healthcare unit creation through the frontend
 - Appointment interval validation and overlap protection
-- Prometheus monitoring of all three backend services
+- Prometheus monitoring of all four backend services
 - Grafana dashboard verification
 - Fresh installation with independent databases and credentials
 - Manual browser authentication and role verification
@@ -80,3 +80,22 @@ with the original environment stopped.
 
 Production deployment, TLS and production-grade secret management
 require additional configuration.
+
+## C# integration extension
+
+The full Docker environment includes the integration service
+and its dedicated PostgreSQL database.
+
+The startup script supports the FULL_INTEGRATION_DB_PASSWORD
+credential and configures the Keycloak integration audience.
+
+The integration API is available locally on port 8184 and
+through the gateway at /api/integrations.
+
+The full monitoring configuration includes the integration
+metrics endpoint and a dedicated Grafana dashboard.
+
+Existing database volumes are preserved during normal
+application upgrades.
+
+See [Integration Service](integration-service.md).

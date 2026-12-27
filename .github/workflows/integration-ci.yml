@@ -204,6 +204,6 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: integration-service-test-reports
-          path: /tmp/carebridge-integration-tests/**/*.trx
+          path: carebridge-integration-service/tests/**/TestResults/*.trx
           if-no-files-found: warn
           retention-days: 30
