@@ -41,6 +41,50 @@ services:
       timeout: 5s
       retries: 20
 
+  integration-db:
+    image: postgres:18.4
+    environment:
+      POSTGRES_DB: carebridge_integration_db
+      POSTGRES_USER: carebridge_integration_user
+      POSTGRES_PASSWORD: ${FULL_INTEGRATION_DB_PASSWORD:?Required}
+    volumes:
+      - integration_db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U carebridge_integration_user -d carebridge_integration_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  integration:
+    image: carebridge-integration-service:2.0
+    build:
+      context: ./carebridge-integration-service
+    ports:
+      - "127.0.0.1:8184:8083"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: "http://0.0.0.0:8083;http://0.0.0.0:9103"
+      ConnectionStrings__IntegrationDb: "Host=integration-db;Port=5432;Database=carebridge_integration_db;Username=carebridge_integration_user;Password=${FULL_INTEGRATION_DB_PASSWORD:?Required}"
+      Database__ApplyMigrations: "true"
+      RabbitMq__Host: rabbitmq
+      RabbitMq__Port: "5672"
+      RabbitMq__Username: carebridge
+      RabbitMq__Password: ${FULL_RABBITMQ_PASSWORD:?Required}
+      RabbitMq__Queue: carebridge.integration
+      RabbitMq__ConsumerEnabled: "true"
+      Keycloak__Authority: http://localhost:8280/realms/carebridge
+      Keycloak__MetadataAddress: http://keycloak:8080/realms/carebridge/.well-known/openid-configuration
+      Keycloak__Audience: carebridge-integration-service
+      Keycloak__RequireHttpsMetadata: "false"
+      Metrics__ManagementPort: "9103"
+    depends_on:
+      integration-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
   rabbitmq:
     image: rabbitmq:4.2.9-management
     environment:
@@ -196,6 +240,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  integration_db_data:
   api_db_data:
   notification_db_data:
   audit_db_data:

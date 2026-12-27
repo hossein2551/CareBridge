@@ -48,6 +48,17 @@
                           "arguments":  {
 
                                         }
+                      },
+                      {
+                          "name":  "carebridge.replay.integration",
+                          "vhost":  "/",
+                          "type":  "topic",
+                          "durable":  true,
+                          "auto_delete":  false,
+                          "internal":  false,
+                          "arguments":  {
+
+                                        }
                       }
                   ],
     "queues":  [
@@ -80,6 +91,24 @@
                    },
                    {
                        "name":  "carebridge.audit.dlq",
+                       "vhost":  "/",
+                       "durable":  true,
+                       "auto_delete":  false,
+                       "arguments":  {
+                                         "x-queue-type":  "classic"
+                                     }
+                   },
+                   {
+                       "name":  "carebridge.integration",
+                       "vhost":  "/",
+                       "durable":  true,
+                       "auto_delete":  false,
+                       "arguments":  {
+                                         "x-queue-type":  "classic"
+                                     }
+                   },
+                   {
+                       "name":  "carebridge.integration.dlq",
                        "vhost":  "/",
                        "durable":  true,
                        "auto_delete":  false,
@@ -148,6 +177,36 @@
                          "arguments":  {
 
                                        }
+                     },
+                     {
+                         "source":  "carebridge.events",
+                         "vhost":  "/",
+                         "destination":  "carebridge.integration",
+                         "destination_type":  "queue",
+                         "routing_key":  "appointment.created",
+                         "arguments":  {
+
+                                       }
+                     },
+                     {
+                         "source":  "carebridge.dead-letter",
+                         "vhost":  "/",
+                         "destination":  "carebridge.integration.dlq",
+                         "destination_type":  "queue",
+                         "routing_key":  "carebridge.integration.dlq",
+                         "arguments":  {
+
+                                       }
+                     },
+                     {
+                         "source":  "carebridge.replay.integration",
+                         "vhost":  "/",
+                         "destination":  "carebridge.integration",
+                         "destination_type":  "queue",
+                         "routing_key":  "#",
+                         "arguments":  {
+
+                                       }
                      }
                  ],
     "policies":  [
@@ -171,6 +230,17 @@
                          "definition":  {
                                             "dead-letter-exchange":  "carebridge.dead-letter",
                                             "dead-letter-routing-key":  "carebridge.audit.dlq"
+                                        }
+                     },
+                     {
+                         "vhost":  "/",
+                         "name":  "integration-dead-letter",
+                         "pattern":  "^carebridge\\.integration$",
+                         "apply-to":  "queues",
+                         "priority":  10,
+                         "definition":  {
+                                            "dead-letter-exchange":  "carebridge.dead-letter",
+                                            "dead-letter-routing-key":  "carebridge.integration.dlq"
                                         }
                      }
                  ]

@@ -46,3 +46,27 @@ data:
   RABBITMQ_USER: "carebridge"
   AUDIT_CONSUMER_ENABLED: "true"
   AUDIT_SCHEDULER_ENABLED: "true"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: carebridge-integration-config
+  namespace: carebridge
+data:
+  ASPNETCORE_ENVIRONMENT: "Development"
+  ASPNETCORE_URLS: "http://0.0.0.0:8083;http://0.0.0.0:9103"
+  Database__ApplyMigrations: "true"
+  RabbitMq__Host: "rabbitmq"
+  RabbitMq__Port: "5672"
+  RabbitMq__Username: "carebridge"
+  RabbitMq__VirtualHost: "/"
+  RabbitMq__Queue: "carebridge.integration"
+  RabbitMq__ConsumerEnabled: "true"
+  RabbitMq__PrefetchCount: "10"
+  Keycloak__Authority: "http://localhost:8280/realms/carebridge"
+  Keycloak__MetadataAddress: "http://keycloak:8080/realms/carebridge/.well-known/openid-configuration"
+  Keycloak__Audience: "carebridge-integration-service"
+  Keycloak__RequireHttpsMetadata: "false"
+  Metrics__ManagementPort: "9103"
+  Tracing__Enabled: "false"
+  DOTNET_PROCESSOR_COUNT: "2"

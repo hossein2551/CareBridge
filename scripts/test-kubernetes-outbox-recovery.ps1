@@ -27,9 +27,9 @@ function Post-Json($path, $body) {
 }
 
 function Query($service, $user, $db, $sql) {
-    $result = kubectl -n carebridge exec "${service}-0" -- `
+    $result = $sql | kubectl -n carebridge exec -i "${service}-0" "--" `
         psql -U $user -d $db -X -A -t `
-        -v ON_ERROR_STOP=1 -c $sql
+        -v ON_ERROR_STOP=1
 
     if ($LASTEXITCODE -ne 0) {
         throw "Database query failed: $service"
@@ -67,6 +67,27 @@ function Assert-Health($port, $endpoint, $expected) {
 
     throw "Expected $expected for $service/$endpoint"
 }
+function Assert-IntegrationReady([bool]$expected) {
+    for ($i = 0; $i -lt 90; $i++) {
+        $raw = kubectl -n carebridge get deployment integration -o json
+
+        if ($LASTEXITCODE -ne 0) {
+            throw "Integration deployment lookup failed"
+        }
+
+        $deployment = $raw | ConvertFrom-Json
+        $ready = [int]$deployment.status.readyReplicas -eq 1
+
+        if ($ready -eq $expected) {
+            Write-Host "Integration readiness $expected`: VERIFIED"
+            return
+        }
+
+        Start-Sleep -Seconds 2
+    }
+
+    throw "Expected integration readiness: $expected"
+}
 $unit = Post-Json "healthcare-units" @{
     name = "Recovery Unit $suffix"
     city = "Kalmar"
@@ -94,6 +115,7 @@ try {
     Assert-Health 8181 "ready" "UP"
     Assert-Health 8182 "ready" "DOWN"
     Assert-Health 8183 "ready" "DOWN"
+    Assert-IntegrationReady $false
 
     foreach ($port in @(8181, 8182, 8183)) {
         Assert-Health $port "live" "UP"
@@ -125,6 +147,16 @@ try {
     $eventId = [Guid]::Parse($pending[0]).ToString()
 
     Write-Host "Transactional Outbox PENDING: PASSED"
+
+    $integrationBefore = Query "integration-db" `
+        "carebridge_integration_user" "carebridge_integration_db" `
+        ('SELECT COUNT(*) FROM integration_events WHERE "EventId" = ''{0}'';' -f $eventId)
+
+    if ($integrationBefore -ne "0") {
+        throw "Integration event unexpectedly processed during outage"
+    }
+
+    Write-Host "Integration event absent during outage: PASSED"
 }
 finally {
     kubectl -n carebridge scale statefulset/rabbitmq --replicas=1
@@ -149,7 +181,35 @@ for ($i = 0; $i -lt 180; $i++) {
         "carebridge_audit_user" "carebridge_audit_db" `
         "SELECT COUNT(*) FROM audit_events WHERE event_id='$eventId' AND aggregate_id='$id';"
 
-    if ($published -eq "1" -and
+    $integrationSql = @"
+SELECT COUNT(*)
+FROM integration_events
+WHERE "EventId" = '$eventId'
+AND "EventType" = 'AppointmentCreated'
+AND "SourceService" = 'carebridge-api'
+AND "Status" = 'Processed'
+AND "ProcessedAt" IS NOT NULL
+AND "TransformedPayload"->>'schemaVersion' = '1'
+AND "TransformedPayload"->>'eventId' = '$eventId'
+AND "TransformedPayload"->>'eventType' = 'AppointmentCreated'
+AND "TransformedPayload"->>'sourceSystem' = 'carebridge-api'
+AND "TransformedPayload"->>'resourceType' = 'Appointment'
+AND "TransformedPayload"->>'externalReference' = '$id'
+AND "TransformedPayload"->>'organizationReference' = '$($unit.id)'
+AND "TransformedPayload"->>'status' = 'booked';
+"@
+
+    $integration = Query "integration-db" `
+        "carebridge_integration_user" "carebridge_integration_db" `
+        $integrationSql
+
+    $integrationTotal = Query "integration-db" `
+        "carebridge_integration_user" "carebridge_integration_db" `
+        ('SELECT COUNT(*) FROM integration_events WHERE "EventId" = ''{0}'';' -f $eventId)
+
+    if ($integration -eq "1" -and
+        $integrationTotal -eq "1" -and
+        $published -eq "1" -and
         $notification -eq "1" -and
         $audit -eq "1") {
 
@@ -167,6 +227,9 @@ if (-not $passed) {
 Write-Host "Outbox PUBLISHED: PASSED"
 Write-Host "Notification delivery: PASSED"
 Write-Host "Audit delivery: PASSED"
+Write-Host "C# Integration delivery: PASSED"
+Write-Host "C# Integration transformation: PASSED"
+Write-Host "Exactly one integration record: PASSED"
 Write-Host "Matching event UUID: PASSED"
 
 Assert-Health 8181 "group/messaging" "UP"
@@ -176,4 +239,17 @@ foreach ($port in @(8181, 8182, 8183)) {
     Assert-Health $port "live" "UP"
 }
 
-Write-Host "ALL OUTBOX AND HEALTH RECOVERY TESTS PASSED" -ForegroundColor Green
+Assert-IntegrationReady $true
+
+$integrationResponse = Invoke-RestMethod `
+    -Uri "$api/integrations/$eventId" `
+    -Headers $headers
+
+if ($integrationResponse.eventId -ne $eventId -or
+    $integrationResponse.status -ne "Processed" -or
+    -not $integrationResponse.processedAt) {
+    throw "Integration REST recovery verification failed"
+}
+
+Write-Host "Integration REST recovery: PASSED"
+Write-Host "ALL JAVA AND C# OUTBOX AND HEALTH RECOVERY TESTS PASSED" -ForegroundColor Green

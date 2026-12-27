@@ -1,4 +1,4 @@
-param([switch]$Gateway, [switch]$BrokerOutage)
+param([switch]$Gateway, [switch]$BrokerOutage, [switch]$Integration)
 
 $curlCommand = if ($env:OS -eq "Windows_NT") { "curl.exe" } else { "curl" }
 $ErrorActionPreference = "Stop"
@@ -265,6 +265,38 @@ for ($i = 0; $i -lt 120; $i++) {
         }
     }
 
+    if ($Integration) {
+        $integrationSpans = @($trace.spans | Where-Object {
+            $_.operationName -eq "carebridge.integration process" -and
+            $_.traceID -eq $traceId -and
+            (Get-Tag $_ "messaging.message.id") -eq $eventId -and
+            (Get-Tag $_ "carebridge.delivery.action") -eq "ACKNOWLEDGE" -and
+            (Get-Tag $_ "carebridge.processing.result") -eq "Processed" -and
+            (Get-Tag $_ "messaging.rabbitmq.destination.routing_key") -eq "appointment.created" -and
+            (Get-Tag $_ "error.type") -eq $null -and
+            $trace.processes.PSObject.Properties[
+                $_.processID
+            ].Value.serviceName -eq "carebridge-integration-service"
+        })
+
+        foreach ($span in $integrationSpans) {
+            $parent = @($span.references | Where-Object {
+                $_.refType -eq "CHILD_OF" -and
+                $_.spanID -eq $producer.spanID -and
+                $_.traceID -eq $traceId
+            })
+
+            if ($parent.Count -eq 1) {
+                $services += "carebridge-integration-service"
+            }
+        }
+
+        if ("carebridge-integration-service" -notin $services) {
+            Start-Sleep -Seconds 2
+            continue
+        }
+    }
+
     if ("carebridge-notification-service" -in $services -and
         "carebridge-audit-service" -in $services) {
 
@@ -306,5 +338,11 @@ Write-Host "Producer to Audit propagation: PASSED"
 Write-Host "Matching event UUID: PASSED"
 Write-Host "Trace ID: $traceId"
 Write-Host "http://localhost:16686/trace/$traceId"
+
+if ($Integration) {
+    Write-Host "Producer to C# Integration propagation: PASSED"
+    Write-Host "C# parent span relationship: PASSED"
+    Write-Host "Common trace across all four backend services: PASSED"
+}
 
 Write-Host "DISTRIBUTED TRACING E2E PASSED" -ForegroundColor Green

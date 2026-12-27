@@ -1,0 +1,6 @@
+@CareBridge.Integration.Api_HostAddress = http://localhost:5204
+
+GET {{CareBridge.Integration.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

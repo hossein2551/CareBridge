@@ -264,3 +264,103 @@ spec:
             periodSeconds: 20
             timeoutSeconds: 5
             failureThreshold: 6
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: integration
+  namespace: carebridge
+spec:
+  selector:
+    app: integration
+  ports:
+    - name: http
+      port: 8083
+      targetPort: http
+    - name: metrics
+      port: 9103
+      targetPort: metrics
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: integration
+  namespace: carebridge
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: integration
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app: integration
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: integration
+          image: carebridge-integration-service:2.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8083
+            - name: metrics
+              containerPort: 9103
+          envFrom:
+            - configMapRef:
+                name: carebridge-integration-config
+          env:
+            - name: INTEGRATION_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: carebridge-secrets
+                  key: INTEGRATION_DB_PASSWORD
+            - name: ConnectionStrings__IntegrationDb
+              value: "Host=integration-db;Port=5432;Database=carebridge_integration_db;Username=carebridge_integration_user;Password=$(INTEGRATION_DB_PASSWORD);Maximum Pool Size=5"
+            - name: RabbitMq__Password
+              valueFrom:
+                secretKeyRef:
+                  name: carebridge-secrets
+                  key: RABBITMQ_PASSWORD
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "1000m"
+              memory: "256Mi"
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1654
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6

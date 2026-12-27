@@ -1,0 +1,21 @@
+service_status: 'up{job="carebridge-integration-service"}'
+
+http_request_rate: 'sum(rate(http_requests_received_total{job="carebridge-integration-service"}[5m]))'
+
+processed_events: 'sum(carebridge_integration_events_processed_total)'
+
+duplicate_events: 'sum(carebridge_integration_events_duplicate_total)'
+
+rejected_events: 'sum(carebridge_integration_events_rejected_total)'
+
+processing_failures: 'sum(carebridge_integration_processing_failures_total)'
+
+connection_failures: 'sum(carebridge_integration_connection_failures_total)'
+
+consumer_connected: 'carebridge_integration_consumer_connected'
+
+processing_p95: 'histogram_quantile(0.95, sum by (le) (rate(carebridge_integration_processing_duration_seconds_bucket[5m])))'
+
+memory_bytes: 'process_working_set_bytes{job="carebridge-integration-service"}'
+
+cpu_usage: 'rate(process_cpu_seconds_total{job="carebridge-integration-service"}[5m])'

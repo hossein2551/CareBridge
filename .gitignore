@@ -28,3 +28,13 @@ Thumbs.db
 !.env.example
 !**/.env.example
 /.env.full.local
+
+# .NET generated files and local settings
+**/bin/
+**/obj/
+**/TestResults/
+**/.vs/
+*.trx
+*.user
+*.suo
+**/appsettings.Local.json

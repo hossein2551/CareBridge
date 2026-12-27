@@ -10,3 +10,6 @@ services:
 
   web:
     image: ghcr.io/hossein2551/carebridge-web:${CAREBRIDGE_IMAGE_TAG:?Required}
+
+  integration:
+    image: ghcr.io/hossein2551/carebridge-integration-service:${CAREBRIDGE_IMAGE_TAG:?Required}

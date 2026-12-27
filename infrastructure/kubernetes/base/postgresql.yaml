@@ -282,3 +282,98 @@ spec:
         resources:
           requests:
             storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: integration-db
+  namespace: carebridge
+spec:
+  clusterIP: None
+  selector:
+    app: integration-db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: integration-db
+  namespace: carebridge
+spec:
+  serviceName: integration-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: integration-db
+  template:
+    metadata:
+      labels:
+        app: integration-db
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:18.4
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: "carebridge_integration_db"
+            - name: POSTGRES_USER
+              value: "carebridge_integration_user"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: carebridge-secrets
+                  key: INTEGRATION_DB_PASSWORD
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "384Mi"
+          startupProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - carebridge_integration_user
+                - -d
+                - carebridge_integration_db
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - carebridge_integration_user
+                - -d
+                - carebridge_integration_db
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - carebridge_integration_user
+                - -d
+                - carebridge_integration_db
+            periodSeconds: 10
+            failureThreshold: 6
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 1Gi

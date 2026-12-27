@@ -15,7 +15,8 @@ if (-not $config.Contains("127.0.0.11")) {
 
 $config = $config.Replace("127.0.0.11", $dns).
     Replace("http://api:8080", "http://api.carebridge.svc.cluster.local:8080").
-    Replace("http://audit:8082", "http://audit.carebridge.svc.cluster.local:8082")
+    Replace("http://audit:8082", "http://audit.carebridge.svc.cluster.local:8082").
+    Replace("http://integration:8083", "http://integration.carebridge.svc.cluster.local:8083")
 
 $file = [IO.Path]::GetTempFileName()
 

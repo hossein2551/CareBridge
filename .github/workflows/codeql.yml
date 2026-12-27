@@ -28,6 +28,7 @@ jobs:
         language:
           - java-kotlin
           - javascript-typescript
+          - csharp
 
     steps:
       - name: Checkout

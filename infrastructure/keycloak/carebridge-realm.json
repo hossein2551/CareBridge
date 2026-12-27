@@ -68,6 +68,17 @@
                                                                    "access.token.claim":  "true",
                                                                    "included.client.audience":  "carebridge-api"
                                                                }
+                                                },
+                                                {
+                                                    "name":  "integration-service-audience",
+                                                    "protocol":  "openid-connect",
+                                                    "protocolMapper":  "oidc-audience-mapper",
+                                                    "consentRequired":  false,
+                                                    "config":  {
+                                                                   "included.client.audience":  "carebridge-integration-service",
+                                                                   "access.token.claim":  "true",
+                                                                   "id.token.claim":  "false"
+                                                               }
                                                 }
                                             ]
                     },
@@ -98,8 +109,29 @@
                                                                    "access.token.claim":  "true",
                                                                    "included.client.audience":  "carebridge-api"
                                                                }
+                                                },
+                                                {
+                                                    "name":  "integration-service-audience",
+                                                    "protocol":  "openid-connect",
+                                                    "protocolMapper":  "oidc-audience-mapper",
+                                                    "consentRequired":  false,
+                                                    "config":  {
+                                                                   "included.client.audience":  "carebridge-integration-service",
+                                                                   "access.token.claim":  "true",
+                                                                   "id.token.claim":  "false"
+                                                               }
                                                 }
                                             ]
+                    },
+                    {
+                        "clientId":  "carebridge-integration-service",
+                        "enabled":  true,
+                        "protocol":  "openid-connect",
+                        "publicClient":  false,
+                        "standardFlowEnabled":  false,
+                        "implicitFlowEnabled":  false,
+                        "directAccessGrantsEnabled":  false,
+                        "serviceAccountsEnabled":  false
                     }
                 ]
 }

@@ -1,4 +1,4 @@
-param([switch]$Gateway, [switch]$Kubernetes)
+param([switch]$Gateway, [switch]$Kubernetes, [switch]$Integration)
 
 $ErrorActionPreference = "Stop"
 
@@ -267,5 +267,119 @@ foreach ($resourcePath in @(
 
 Write-Host "FHIR anonymous access rejected: PASSED"
 Write-Host "ALL FHIR E2E TESTS PASSED" -ForegroundColor Green
+
+if ($Integration) {
+    $integrationApi = if ($Gateway) {
+        "http://localhost:5174/api/integrations"
+    } else {
+        "http://localhost:8184/api/integrations"
+    }
+
+    if ("$audit" -notmatch '^[0-9a-fA-F-]{36}$') {
+        throw "Invalid distributed event ID"
+    }
+
+    $sql = @"
+SELECT json_build_object(
+    'eventId', "EventId",
+    'eventType', "EventType",
+    'sourceService', "SourceService",
+    'status', "Status",
+    'transformed', "TransformedPayload"
+)
+FROM integration_events
+WHERE "EventId" = '$audit';
+"@
+
+    $integrationPassed = $false
+
+    for ($i = 0; $i -lt 60; $i++) {
+        if ($Kubernetes) {
+            $rows = @($sql | kubectl -n carebridge exec -i integration-db-0 -- psql -U carebridge_integration_user -d carebridge_integration_db -X -A -t -v ON_ERROR_STOP=1)
+        }
+        else {
+            $rows = @($sql | docker compose --env-file .env.full.local -p carebridge-full -f docker-compose.full.yml exec -T integration-db psql -U carebridge_integration_user -d carebridge_integration_db -X -A -t -v ON_ERROR_STOP=1)
+        }
+
+        if ($LASTEXITCODE -ne 0) {
+            throw "Integration database query failed"
+        }
+
+        $rows = @($rows | Where-Object { $_.Trim() })
+
+        if ($rows.Count -gt 1) {
+            throw "Duplicate integration records detected"
+        }
+
+        if ($rows.Count -eq 1) {
+            $record = $rows[0] | ConvertFrom-Json
+
+            if ($record.status -eq "Processed") {
+                $integrationPassed = $true
+                break
+            }
+        }
+
+        Start-Sleep -Seconds 2
+    }
+
+    if (-not $integrationPassed) {
+        throw "Java to C# event delivery failed"
+    }
+
+    if ($record.eventId -ne $audit -or
+        $record.eventId -ne $notification -or
+        $record.eventType -ne "AppointmentCreated" -or
+        $record.sourceService -ne "carebridge-api") {
+        throw "Distributed event identity mismatch"
+    }
+
+    Write-Host "Same event ID across all three consumers: PASSED"
+
+    $transformed = $record.transformed
+
+    if ($transformed.schemaVersion -ne 1 -or
+        $transformed.eventId -ne $audit -or
+        $transformed.eventType -ne "AppointmentCreated" -or
+        $transformed.sourceSystem -ne "carebridge-api" -or
+        $transformed.resourceType -ne "Appointment" -or
+        $transformed.externalReference -ne $id -or
+        $transformed.organizationReference -ne $unit.id -or
+        $transformed.status -ne "booked" -or
+        ([DateTime]$transformed.scheduledAt) -ne $start) {
+        throw "C# event transformation verification failed"
+    }
+
+    Write-Host "C# event transformation: PASSED"
+    Write-Host "Exactly one integration record: PASSED"
+
+    $integrationEvent = Invoke-RestMethod `
+        -Uri "$integrationApi/$audit" `
+        -Headers $headers
+
+    if ($integrationEvent.eventId -ne $audit -or
+        $integrationEvent.status -ne "Processed" -or
+        $integrationEvent.eventType -ne "AppointmentCreated" -or
+        $integrationEvent.sourceService -ne "carebridge-api" -or
+        -not $integrationEvent.processedAt) {
+        throw "Integration REST verification failed"
+    }
+
+    Write-Host "Integration REST API: PASSED"
+
+    try {
+        Invoke-RestMethod -Uri "$integrationApi/$audit" | Out-Null
+        throw "Anonymous integration request unexpectedly succeeded"
+    }
+    catch {
+        if (-not $_.Exception.Response -or
+            [int]$_.Exception.Response.StatusCode -ne 401) {
+            throw
+        }
+    }
+
+    Write-Host "Integration anonymous access rejected: PASSED"
+    Write-Host "JAVA TO C# DISTRIBUTED E2E PASSED" -ForegroundColor Green
+}
 
 Write-Host "ALL AUTHENTICATED E2E TESTS PASSED" -ForegroundColor Green
