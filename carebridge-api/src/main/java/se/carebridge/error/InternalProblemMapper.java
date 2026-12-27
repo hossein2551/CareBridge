@@ -1,5 +1,8 @@
 package se.carebridge.error;
 
+import jakarta.inject.Inject;
+import se.carebridge.fhir.FhirMapper;
+import se.carebridge.fhir.FhirOperationOutcomeFactory;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
@@ -18,6 +21,12 @@ public class InternalProblemMapper
     private static final Logger LOG =
         Logger.getLogger(InternalProblemMapper.class);
 
+    @Inject
+    FhirMapper fhirMapper;
+
+    @Inject
+    FhirOperationOutcomeFactory outcomeFactory;
+
     @Context
     UriInfo uriInfo;
 
@@ -35,7 +44,11 @@ public class InternalProblemMapper
         String path = uriInfo.getRequestUri().getRawPath();
 
         if (path.equals("/fhir") || path.startsWith("/fhir/")) {
-            return Response.serverError().build();
+            return Response.serverError()
+                .type("application/fhir+json")
+                .entity(fhirMapper.toJson(
+                    outcomeFactory.fromStatus(500)))
+                .build();
         }
 
         return Response.serverError()

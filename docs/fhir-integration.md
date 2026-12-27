@@ -143,3 +143,29 @@ protection in a controlled single-instance environment.
 
 Only synthetic patient data is used. The platform is
 not intended for production clinical use.
+
+## CareBridge FHIR R4 profiles
+
+CareBridge provides three experimental StructureDefinition profiles:
+
+| Profile | Required information |
+| --- | --- |
+| CareBridgePatient | ID, family name, given name and birth year |
+| CareBridgeOrganization | ID, name, identifier and city |
+| CareBridgeAppointment | ID, status, start, end, participant and supporting information |
+
+The profiles are stored in carebridge-api/src/main/resources/fhir/profiles.
+
+HAPI FHIR loads the local definitions and supports snapshot generation
+and profile-specific validation.
+
+Mapped resources declare their profile through meta.profile.
+The CapabilityStatement also advertises the supported profiles.
+
+The profiles use reserved carebridge.example canonical URLs.
+They are local experimental profiles, not externally published
+or certified healthcare interoperability standards.
+
+Validation is verified through positive, negative and mapper
+integration tests. Automatic validation of every HTTP response
+is not currently enabled.

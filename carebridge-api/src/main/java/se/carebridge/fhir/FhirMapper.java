@@ -1,108 +1,118 @@
 package se.carebridge.fhir;
 
+import ca.uhn.fhir.context.FhirContext;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.ws.rs.WebApplicationException;
+
+import org.hl7.fhir.r4.model.Appointment;
+import org.hl7.fhir.r4.model.DateType;
+import org.hl7.fhir.r4.model.InstantType;
+import org.hl7.fhir.r4.model.Organization;
+import org.hl7.fhir.r4.model.Patient;
+import org.hl7.fhir.r4.model.Reference;
+import org.hl7.fhir.r4.model.Resource;
+
 import se.carebridge.patient.dto.PatientResponse;
 import se.carebridge.healthcare.dto.HealthcareUnitResponse;
+import se.carebridge.appointment.dto.AppointmentResponse;
 
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.time.ZoneId;
 
 @ApplicationScoped
 public class FhirMapper {
 
-    public Map<String, Object> toPatient(PatientResponse patient) {
-        Map<String, Object> resource = new LinkedHashMap<>();
+    private static final FhirContext CONTEXT =
+        FhirContext.forR4Cached();
 
-        resource.put("resourceType", "Patient");
-        resource.put("id", patient.id().toString());
+    public Patient toPatientResource(PatientResponse patient) {
+        var resource = new Patient();
+        resource.getMeta().addProfile("https://carebridge.example/fhir/StructureDefinition/carebridge-patient");
 
-        resource.put("name", List.of(Map.of(
-            "family", patient.lastName(),
-            "given", List.of(patient.firstName())
-        )));
+        resource.setId(patient.id().toString());
 
-        resource.put("birthDate", patient.birthYear().toString());
+        resource.addName()
+            .setFamily(patient.lastName())
+            .addGiven(patient.firstName());
+
+        resource.setBirthDateElement(
+            new DateType(patient.birthYear().toString()));
 
         if (patient.healthcareUnitId() != null) {
-            resource.put("managingOrganization", Map.of(
-                "reference", "Organization/" + patient.healthcareUnitId()
-            ));
+            resource.setManagingOrganization(
+                new Reference(
+                    "Organization/" + patient.healthcareUnitId()));
         }
 
         return resource;
     }
 
-    public Map<String, Object> toOrganization(
+    public Organization toOrganizationResource(
             HealthcareUnitResponse unit) {
 
-        Map<String, Object> resource = new LinkedHashMap<>();
+        var resource = new Organization();
+        resource.getMeta().addProfile("https://carebridge.example/fhir/StructureDefinition/carebridge-organization");
 
-        resource.put("resourceType", "Organization");
-        resource.put("id", unit.id().toString());
-        resource.put("name", unit.name());
+        resource.setId(unit.id().toString());
+        resource.setName(unit.name());
 
-        resource.put("identifier", List.of(Map.of(
-            "value", unit.organizationCode()
-        )));
+        resource.addIdentifier()
+            .setValue(unit.organizationCode());
 
-        resource.put("address", List.of(Map.of(
-            "city", unit.city()
-        )));
+        resource.addAddress()
+            .setCity(unit.city());
 
         return resource;
     }
 
-    public Map<String, Object> toAppointment(
-            se.carebridge.appointment.dto.AppointmentResponse appointment) {
+    public Appointment toAppointmentResource(
+            AppointmentResponse appointment) {
 
         if (appointment.appointmentEndTime() == null ||
                 appointment.appointmentTimeZone() == null) {
-            throw new jakarta.ws.rs.WebApplicationException(
-                "Appointment has incomplete time information", 422
-            );
+            throw new WebApplicationException(
+                "Appointment has incomplete time information", 422);
         }
 
-        var zone = java.time.ZoneId.of(
-            appointment.appointmentTimeZone()
-        );
+        var zone = ZoneId.of(
+            appointment.appointmentTimeZone());
 
-        String status = switch (appointment.status()) {
-            case SCHEDULED -> "booked";
-            case COMPLETED -> "fulfilled";
-            case CANCELLED -> "cancelled";
-        };
+        var resource = new Appointment();
+        resource.getMeta().addProfile("https://carebridge.example/fhir/StructureDefinition/carebridge-appointment");
 
-        Map<String, Object> resource = new LinkedHashMap<>();
+        resource.setId(appointment.id().toString());
 
-        resource.put("resourceType", "Appointment");
-        resource.put("id", appointment.id().toString());
-        resource.put("status", status);
+        resource.setStatus(switch (appointment.status()) {
+            case SCHEDULED ->
+                Appointment.AppointmentStatus.BOOKED;
+            case COMPLETED ->
+                Appointment.AppointmentStatus.FULFILLED;
+            case CANCELLED ->
+                Appointment.AppointmentStatus.CANCELLED;
+        });
 
-        resource.put("start",
+        resource.setStartElement(new InstantType(
             appointment.appointmentTime()
-                .atZone(zone).toInstant().toString());
+                .atZone(zone).toInstant().toString()));
 
-        resource.put("end",
+        resource.setEndElement(new InstantType(
             appointment.appointmentEndTime()
-                .atZone(zone).toInstant().toString());
+                .atZone(zone).toInstant().toString()));
 
-        resource.put("participant", List.of(
-            Map.of(
-                "actor", Map.of(
-                    "reference", "Patient/" + appointment.patientId()
-                ),
-                "status", "needs-action"
-            )
-        ));
+        resource.addParticipant()
+            .setActor(new Reference(
+                "Patient/" + appointment.patientId()))
+            .setStatus(
+                Appointment.ParticipationStatus.NEEDSACTION);
 
-        resource.put("supportingInformation", List.of(
-            Map.of(
-                "reference",
-                "Organization/" + appointment.healthcareUnitId()
-            )
-        ));
+        resource.addSupportingInformation(
+            new Reference(
+                "Organization/" + appointment.healthcareUnitId()));
 
         return resource;
+    }
+
+    public String toJson(Resource resource) {
+        return CONTEXT.newJsonParser()
+            .encodeResourceToString(resource);
     }
 }

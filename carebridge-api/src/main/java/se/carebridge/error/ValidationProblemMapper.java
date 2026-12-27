@@ -2,6 +2,9 @@ package se.carebridge.error;
 
 import io.quarkus.hibernate.validator.runtime.jaxrs.ResteasyReactiveViolationException;
 
+import jakarta.inject.Inject;
+import se.carebridge.fhir.FhirMapper;
+import se.carebridge.fhir.FhirOperationOutcomeFactory;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
@@ -17,12 +20,28 @@ import java.util.Map;
 public class ValidationProblemMapper
         implements ExceptionMapper<ResteasyReactiveViolationException> {
 
+    @Inject
+    FhirMapper fhirMapper;
+
+    @Inject
+    FhirOperationOutcomeFactory outcomeFactory;
+
     @Context
     UriInfo uriInfo;
 
     @Override
     public Response toResponse(
             ResteasyReactiveViolationException exception) {
+
+        String path = uriInfo.getRequestUri().getRawPath();
+
+        if (path.equals("/fhir") || path.startsWith("/fhir/")) {
+            return Response.status(400)
+                .type("application/fhir+json")
+                .entity(fhirMapper.toJson(
+                    outcomeFactory.fromStatus(400)))
+                .build();
+        }
 
         var errors = exception.getConstraintViolations()
             .stream()

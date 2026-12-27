@@ -1,6 +1,10 @@
 package se.carebridge.error;
 
 import jakarta.ws.rs.core.UriInfo;
+import ca.uhn.fhir.context.FhirContext;
+import org.hl7.fhir.r4.model.OperationOutcome;
+import se.carebridge.fhir.FhirMapper;
+import se.carebridge.fhir.FhirOperationOutcomeFactory;
 
 import org.junit.jupiter.api.Test;
 
@@ -18,6 +22,8 @@ class InternalProblemMapperTest {
 
         var mapper = new InternalProblemMapper();
         mapper.uriInfo = mock(UriInfo.class);
+        mapper.fhirMapper = new FhirMapper();
+        mapper.outcomeFactory = new FhirOperationOutcomeFactory();
 
         when(mapper.uriInfo.getRequestUri()).thenReturn(
             URI.create("http://localhost/api/test?secret=private")
@@ -51,20 +57,56 @@ class InternalProblemMapperTest {
     }
 
     @Test
-    void shouldNotReturnProblemDetailsForFhir() {
+    void shouldReturnSafeOperationOutcomeForFhir() {
 
         var mapper = new InternalProblemMapper();
         mapper.uriInfo = mock(UriInfo.class);
+        mapper.fhirMapper = new FhirMapper();
+        mapper.outcomeFactory = new FhirOperationOutcomeFactory();
 
         when(mapper.uriInfo.getRequestUri()).thenReturn(
-            URI.create("http://localhost/fhir/Patient/1")
+            URI.create("http://localhost/fhir/Patient/1?secret=private")
         );
 
         try (var response = mapper.toResponse(
                 new IllegalStateException("Internal error"))) {
 
             assertEquals(500, response.getStatus());
-            assertFalse(response.hasEntity());
+            assertEquals(
+                "application/fhir+json",
+                response.getMediaType().toString()
+            );
+
+            assertTrue(response.hasEntity());
+
+            String json = (String) response.getEntity();
+
+            var outcome = FhirContext.forR4Cached()
+                .newJsonParser()
+                .parseResource(OperationOutcome.class, json);
+
+            assertEquals(1, outcome.getIssue().size());
+
+            var issue = outcome.getIssueFirstRep();
+
+            assertEquals(
+                OperationOutcome.IssueSeverity.ERROR,
+                issue.getSeverity()
+            );
+
+            assertEquals(
+                OperationOutcome.IssueType.EXCEPTION,
+                issue.getCode()
+            );
+
+            assertEquals(
+                "The request could not be completed.",
+                issue.getDiagnostics()
+            );
+
+            assertFalse(json.contains("Internal error"));
+            assertFalse(json.contains("secret"));
+            assertFalse(json.contains("private"));
         }
     }
 }

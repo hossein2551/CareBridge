@@ -1,0 +1,36 @@
+{
+  "event": {
+    "appointmentId": 123,
+    "healthcareUnitId": 45,
+    "appointmentTime": "2027-01-15T10:00:00",
+    "status": "SCHEDULED",
+    "patientId": 12,
+    "appointmentStartUtc": "2027-01-15T09:00:00Z",
+    "appointmentEndUtc": "2027-01-15T09:30:00Z"
+  },
+  "expectedResource": {
+    "resourceType": "Appointment",
+    "id": "123",
+    "meta": {
+      "profile": [
+        "https://carebridge.example/fhir/StructureDefinition/carebridge-appointment"
+      ]
+    },
+    "status": "booked",
+    "start": "2027-01-15T09:00:00Z",
+    "end": "2027-01-15T09:30:00Z",
+    "participant": [
+      {
+        "actor": {
+          "reference": "Patient/12"
+        },
+        "status": "needs-action"
+      }
+    ],
+    "supportingInformation": [
+      {
+        "reference": "Organization/45"
+      }
+    ]
+  }
+}

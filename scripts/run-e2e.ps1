@@ -344,17 +344,36 @@ if (Test-Path -LiteralPath ".env.full.local") {
 
     $transformed = $record.transformed
 
-    if ($transformed.schemaVersion -ne 1 -or
-        $transformed.eventId -ne $audit -or
-        $transformed.eventType -ne "AppointmentCreated" -or
-        $transformed.sourceSystem -ne "carebridge-api" -or
-        $transformed.resourceType -ne "Appointment" -or
-        $transformed.externalReference -ne $id -or
-        $transformed.organizationReference -ne $unit.id -or
+    $profile = "https://carebridge.example/fhir/StructureDefinition/carebridge-appointment"
+
+    if ($transformed.resourceType -ne "Appointment" -or
+        $transformed.id -ne "$id" -or
         $transformed.status -ne "booked" -or
-        ([DateTime]$transformed.scheduledAt) -ne $start) {
-        throw "C# event transformation verification failed"
+        @($transformed.meta.profile).Count -ne 1 -or
+        $transformed.meta.profile[0] -ne $profile -or
+        @($transformed.participant).Count -ne 1 -or
+        $transformed.participant[0].actor.reference -ne "Patient/$($patient.id)" -or
+        $transformed.participant[0].status -ne "needs-action" -or
+        @($transformed.supportingInformation).Count -ne 1 -or
+        $transformed.supportingInformation[0].reference -ne "Organization/$($unit.id)" -or
+        ([DateTimeOffset]$transformed.start).UtcDateTime -ne $expectedStart -or
+        ([DateTimeOffset]$transformed.end).UtcDateTime -ne $expectedEnd) {
+        throw "C# FHIR Appointment transformation verification failed"
     }
+
+    if ($transformed.resourceType -ne $fhirAppointment.resourceType -or
+        $transformed.id -ne $fhirAppointment.id -or
+        $transformed.status -ne $fhirAppointment.status -or
+        $transformed.meta.profile[0] -ne $fhirAppointment.meta.profile[0] -or
+        $transformed.participant[0].actor.reference -ne $fhirAppointment.participant[0].actor.reference -or
+        $transformed.participant[0].status -ne $fhirAppointment.participant[0].status -or
+        $transformed.supportingInformation[0].reference -ne $fhirAppointment.supportingInformation[0].reference -or
+        ([DateTimeOffset]$transformed.start).UtcDateTime -ne ([DateTimeOffset]$fhirAppointment.start).UtcDateTime -or
+        ([DateTimeOffset]$transformed.end).UtcDateTime -ne ([DateTimeOffset]$fhirAppointment.end).UtcDateTime) {
+        throw "Java/C# FHIR interoperability verification failed"
+    }
+
+    Write-Host "Java/C# FHIR R4 interoperability: PASSED"
 
     Write-Host "C# event transformation: PASSED"
     Write-Host "Exactly one integration record: PASSED"

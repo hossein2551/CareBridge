@@ -101,6 +101,10 @@ class ProducerEventContractTest {
 
         var event = mapper.readTree(payloads.getFirst().toString());
 
+        assertFalse(event.has("patientId"));
+        assertFalse(event.has("appointmentStartUtc"));
+        assertFalse(event.has("appointmentEndUtc"));
+
         Path schemaPath = Path.of(
                 "../contracts/events/appointment-created-v1.schema.json"
         ).toAbsolutePath().normalize();
@@ -138,6 +142,127 @@ class ProducerEventContractTest {
         assertEquals(
                 "SCHEDULED",
                 event.get("status").asText()
+        );
+    }
+
+    @Test
+    @TestTransaction
+    @TestSecurity(user = "contract-admin", roles = "ADMIN")
+    void shouldProduceExtendedFhirAppointmentEventMatchingContract()
+            throws Exception {
+
+        String suffix = UUID.randomUUID().toString();
+
+        var unit = healthcareUnitService.createUnit(
+                new HealthcareUnitRequest(
+                        "Contract Test Unit",
+                        "Kalmar",
+                        suffix
+                )
+        );
+
+        var patient = patientService.createPatient(
+                new PatientRequest(
+                        "Contract",
+                        "Patient",
+                        2000,
+                        unit.id()
+                )
+        );
+
+        LocalDateTime start = LocalDateTime.now()
+                .plusDays(7)
+                .withHour(10)
+                .withMinute(0)
+                .withSecond(0)
+                .withNano(0);
+
+        var appointment = appointmentService.createAppointment(
+                new AppointmentRequest(
+                        patient.id(),
+                        unit.id(),
+                        start,
+                        start.plusMinutes(30),
+                        "Europe/Stockholm"
+                )
+        );
+
+        entityManager.flush();
+
+        var payloads = entityManager.createNativeQuery("""
+                SELECT CAST(payload AS text)
+                FROM outbox_events
+                WHERE aggregate_type = 'Appointment'
+                  AND aggregate_id = :appointmentId
+                  AND event_type = 'AppointmentCreated'
+                """)
+                .setParameter("appointmentId", appointment.id())
+                .getResultList();
+
+        assertEquals(1, payloads.size());
+
+        var event = mapper.readTree(payloads.getFirst().toString());
+
+        Path schemaPath = Path.of(
+                "../contracts/events/appointment-created-v1.schema.json"
+        ).toAbsolutePath().normalize();
+
+        var schema = JsonSchemaFactory
+                .getInstance(SpecVersion.VersionFlag.V202012)
+                .getSchema(mapper.readTree(
+                        Files.readString(schemaPath)
+                ));
+
+        var violations = schema.validate(event);
+
+        assertTrue(
+                violations.isEmpty(),
+                () -> "Contract violations: " + violations
+        );
+
+        assertEquals(
+                appointment.id().longValue(),
+                event.get("appointmentId").asLong()
+        );
+
+        assertEquals(
+                unit.id().longValue(),
+                event.get("healthcareUnitId").asLong()
+        );
+
+        assertEquals(
+                start,
+                LocalDateTime.parse(
+                        event.get("appointmentTime").asText()
+                )
+        );
+
+        assertEquals(
+                "SCHEDULED",
+                event.get("status").asText()
+        );
+
+        assertTrue(event.hasNonNull("patientId"));
+        assertTrue(event.hasNonNull("appointmentStartUtc"));
+        assertTrue(event.hasNonNull("appointmentEndUtc"));
+
+        assertEquals(
+                patient.id().longValue(),
+                event.get("patientId").asLong()
+        );
+
+        var zone = java.time.ZoneId.of("Europe/Stockholm");
+
+        assertEquals(
+                start.atZone(zone).toInstant(),
+                java.time.Instant.parse(
+                        event.get("appointmentStartUtc").asText())
+        );
+
+        assertEquals(
+                start.plusMinutes(30).atZone(zone).toInstant(),
+                java.time.Instant.parse(
+                        event.get("appointmentEndUtc").asText())
         );
     }
 }

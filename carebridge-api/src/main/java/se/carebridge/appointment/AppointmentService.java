@@ -369,16 +369,37 @@ public class AppointmentService {
             throw error;
         }
 
+        Map<String, Object> eventPayload =
+            new java.util.LinkedHashMap<>();
+
+        eventPayload.put("appointmentId", appointment.id);
+        eventPayload.put("healthcareUnitId", unit.id);
+        eventPayload.put("appointmentTime",
+            appointment.appointmentTime.toString());
+        eventPayload.put("status", appointment.status.name());
+
+        if (appointment.appointmentEndTime != null &&
+                appointment.appointmentTimeZone != null) {
+
+            var zone = java.time.ZoneId.of(
+                appointment.appointmentTimeZone);
+
+            eventPayload.put("patientId", patient.id);
+
+            eventPayload.put("appointmentStartUtc",
+                appointment.appointmentTime.atZone(zone)
+                    .toInstant().toString());
+
+            eventPayload.put("appointmentEndUtc",
+                appointment.appointmentEndTime.atZone(zone)
+                    .toInstant().toString());
+        }
+
         outboxService.createEvent(
             "Appointment",
             appointment.id,
             "AppointmentCreated",
-            Map.of(
-                "appointmentId", appointment.id,
-                "healthcareUnitId", unit.id,
-                "appointmentTime", appointment.appointmentTime.toString(),
-                "status", appointment.status.name()
-            )
+            eventPayload
         );
 
         return toResponse(appointment);
@@ -495,5 +516,94 @@ public class AppointmentService {
             .map(appointment -> appointment.appointmentTime.format(formatter))
             .distinct()
             .toList();
+    }
+
+    @Transactional
+    public se.carebridge.fhir.FhirSearchPage<AppointmentResponse>
+            searchFhirAppointments(
+                Long id,
+                Long patientId,
+                AppointmentStatus status,
+                LocalDateTime from,
+                LocalDateTime to,
+                int offset,
+                int count) {
+
+        if (offset < 0 || count < 1 || count > 100 ||
+                offset > Integer.MAX_VALUE - count) {
+            throw new BadRequestException(
+                "Invalid FHIR pagination");
+        }
+
+        if (from != null && to != null &&
+                !from.isBefore(to)) {
+            throw new BadRequestException(
+                "Invalid FHIR date range");
+        }
+
+        StringBuilder query = new StringBuilder(
+            "appointmentEndTime IS NOT NULL " +
+            "AND appointmentTimeZone IS NOT NULL");
+
+        Map<String, Object> parameters = new HashMap<>();
+
+        if (id != null) {
+            query.append(" AND id = :id");
+            parameters.put("id", id);
+        }
+
+        if (patientId != null) {
+            query.append(" AND patient.id = :patientId");
+            parameters.put("patientId", patientId);
+        }
+
+        if (status != null) {
+            query.append(" AND status = :status");
+            parameters.put("status", status);
+        }
+
+        if (from != null) {
+            query.append(" AND appointmentTime >= :from");
+            parameters.put("from", from);
+        }
+
+        if (to != null) {
+            query.append(" AND appointmentTime < :to");
+            parameters.put("to", to);
+        }
+
+        if (!accessService.isAdmin()) {
+            List<Long> allowedIds =
+                accessService.getAllowedUnitIds();
+
+            if (allowedIds.isEmpty()) {
+                return new se.carebridge.fhir.FhirSearchPage<>(
+                    List.of(), 0, offset, count);
+            }
+
+            query.append(
+                " AND healthcareUnit.id IN :allowedIds" +
+                " AND patient.healthcareUnit.id IN :allowedIds");
+
+            parameters.put("allowedIds", allowedIds);
+        }
+
+        var search = AppointmentEntity
+            .<AppointmentEntity>find(
+                query.toString(),
+                Sort.by("appointmentTime").and("id"),
+                parameters);
+
+        long total = search.count();
+
+        List<AppointmentResponse> appointments = search
+            .range(offset, offset + count - 1)
+            .list()
+            .stream()
+            .map(this::toResponse)
+            .toList();
+
+        return new se.carebridge.fhir.FhirSearchPage<>(
+            appointments, total, offset, count);
     }
 }

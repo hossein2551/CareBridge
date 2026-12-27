@@ -67,6 +67,8 @@ public sealed class AppointmentEventParser
                 || status.GetString() != "SCHEDULED")
                 throw new InvalidEventException("Invalid appointment status");
 
+            ValidateFhirFields(root);
+
             return new IncomingIntegrationEvent(
                 eventId,
                 EventType,
@@ -82,6 +84,50 @@ public sealed class AppointmentEventParser
         {
             throw new InvalidEventException("Invalid UTF-8 payload");
         }
+    }
+
+    private static void ValidateFhirFields(JsonElement root)
+    {
+        bool hasPatient = root.TryGetProperty("patientId", out _);
+        bool hasStart = root.TryGetProperty("appointmentStartUtc", out var start);
+        bool hasEnd = root.TryGetProperty("appointmentEndUtc", out var end);
+
+        if (!hasPatient && !hasStart && !hasEnd)
+            return;
+
+        if (!hasPatient || !hasStart || !hasEnd)
+            throw new InvalidEventException("Incomplete FHIR event fields");
+
+        ValidatePositiveId(root, "patientId");
+
+        var startUtc = ParseUtcInstant(start);
+        var endUtc = ParseUtcInstant(end);
+
+        if (string.CompareOrdinal(endUtc, startUtc) <= 0)
+            throw new InvalidEventException("Invalid appointment time range");
+    }
+
+    private static string ParseUtcInstant(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.String)
+            throw new InvalidEventException("Invalid UTC appointment time");
+
+        var value = element.GetString()!;
+
+        var match = Regex.Match(value,
+            @"\A([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.([0-9]{1,9}))?Z\z");
+
+        if (!match.Success ||
+            !DateTime.TryParseExact(
+                match.Groups[1].Value,
+                "yyyy-MM-dd'T'HH:mm:ss",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out _))
+            throw new InvalidEventException("Invalid UTC appointment time");
+
+        return match.Groups[1].Value + "." +
+            match.Groups[2].Value.PadRight(9, '0') + "Z";
     }
 
     private static void ValidateVersion(

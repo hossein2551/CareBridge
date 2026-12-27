@@ -4,8 +4,6 @@ import org.junit.jupiter.api.Test;
 import se.carebridge.patient.dto.PatientResponse;
 import se.carebridge.healthcare.dto.HealthcareUnitResponse;
 
-import java.util.List;
-import java.util.Map;
 import java.time.OffsetDateTime;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -16,77 +14,59 @@ class FhirMapperTest {
 
     @Test
     void mapsPatientToFhirResource() {
-        var patient = new PatientResponse(
-            1L, "Synthetic", "Patient", 2000, 5L
-        );
+        var result = mapper.toPatientResource(
+            new PatientResponse(
+                1L, "Synthetic", "Patient", 2000, 5L));
 
-        var result = mapper.toPatient(patient);
+        assertEquals("Patient", result.fhirType());
+        assertEquals("1", result.getIdElement().getIdPart());
+        assertEquals("2000",
+            result.getBirthDateElement().getValueAsString());
 
-        assertEquals("Patient", result.get("resourceType"));
-        assertEquals("1", result.get("id"));
-        assertEquals("2000", result.get("birthDate"));
+        assertEquals("Patient",
+            result.getNameFirstRep().getFamily());
 
-        assertEquals(
-            List.of(Map.of(
-                "family", "Patient",
-                "given", List.of("Synthetic")
-            )),
-            result.get("name")
-        );
+        assertEquals("Synthetic",
+            result.getNameFirstRep().getGivenAsSingleString());
 
-        assertEquals(
-            Map.of("reference", "Organization/5"),
-            result.get("managingOrganization")
-        );
+        assertEquals("Organization/5",
+            result.getManagingOrganization().getReference());
     }
 
     @Test
     void omitsOrganizationWhenPatientHasNoUnit() {
-        var patient = new PatientResponse(
-            2L, "Synthetic", "Patient", 1995, null
-        );
+        var result = mapper.toPatientResource(
+            new PatientResponse(
+                2L, "Synthetic", "Patient", 1995, null));
 
-        var result = mapper.toPatient(patient);
-
-        assertFalse(result.containsKey("managingOrganization"));
+        assertFalse(result.hasManagingOrganization());
     }
 
     @Test
     void preservesBirthYearWithoutInventingDate() {
-        var patient = new PatientResponse(
-            3L, "Test", "Patient", 1985, 1L
-        );
+        var result = mapper.toPatientResource(
+            new PatientResponse(
+                3L, "Test", "Patient", 1985, 1L));
 
-        assertEquals(
-            "1985",
-            mapper.toPatient(patient).get("birthDate")
-        );
+        assertEquals("1985",
+            result.getBirthDateElement().getValueAsString());
     }
 
     @Test
     void mapsHealthcareUnitToOrganization() {
-        var unit = new HealthcareUnitResponse(
-            5L,
-            "CareBridge Kalmar",
-            "Kalmar",
-            "CB-005",
-            OffsetDateTime.now()
-        );
+        var result = mapper.toOrganizationResource(
+            new HealthcareUnitResponse(
+                5L, "CareBridge Kalmar", "Kalmar",
+                "CB-005", OffsetDateTime.now()));
 
-        var result = mapper.toOrganization(unit);
+        assertEquals("Organization", result.fhirType());
+        assertEquals("5", result.getIdElement().getIdPart());
+        assertEquals("CareBridge Kalmar", result.getName());
 
-        assertEquals("Organization", result.get("resourceType"));
-        assertEquals("5", result.get("id"));
-        assertEquals("CareBridge Kalmar", result.get("name"));
+        assertEquals("CB-005",
+            result.getIdentifierFirstRep().getValue());
 
-        assertEquals(
-            List.of(Map.of("value", "CB-005")),
-            result.get("identifier")
-        );
-
-        assertEquals(
-            List.of(Map.of("city", "Kalmar")),
-            result.get("address")
-        );
+        assertEquals("Kalmar",
+            result.getAddressFirstRep().getCity());
     }
 }
