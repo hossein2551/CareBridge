@@ -86,6 +86,15 @@ These results demonstrate controlled engineering verification.
 They do not establish production readiness, regulatory compliance
 or the absence of all security vulnerabilities.
 
+### Distributed system demonstration
+
+The authenticated Kubernetes gateway demonstration passed
+all 18 individual verification checks, including distributed
+event delivery, Java-to-C# interoperability, FHIR R4
+transformation and anonymous access rejection.
+
+[Demonstration evidence](docs/evidence/distributed-demo.txt)
+
 ## System Architecture
 
 CareBridge follows a distributed, event-driven architecture

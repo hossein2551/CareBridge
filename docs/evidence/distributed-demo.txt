@@ -1,0 +1,47 @@
+CareBridge 2.0 - Distributed System Demonstration
+
+Date: 2026-12-28 23:40:02 +01:00
+Repository commit: ded6f1f4692809e2a3993df13a28945939c86211
+Environment: Docker Desktop Kubernetes
+Namespace: carebridge
+Application release: ac4aa1690356cbf166c88899caf916cd879c364c
+
+Command:
+.\scripts\run-e2e.ps1 -Kubernetes -Gateway -Integration
+
+Observed results:
+
+Distributed event delivery: PASSED
+Recent events: PASSED
+Aggregate filter: PASSED
+Event type filter: PASSED
+Healthcare unit filter: PASSED
+Time range filter: PASSED
+Anonymous access rejected: PASSED
+FHIR Patient: PASSED
+FHIR Organization: PASSED
+FHIR Appointment and UTC conversion: PASSED
+FHIR CapabilityStatement: PASSED
+FHIR anonymous access rejected: PASSED
+ALL FHIR E2E TESTS PASSED
+Same event ID across all three consumers: PASSED
+Java/C# FHIR R4 interoperability: PASSED
+C# event transformation: PASSED
+Exactly one integration record: PASSED
+Integration REST API: PASSED
+Integration anonymous access rejected: PASSED
+JAVA TO C# DISTRIBUTED E2E PASSED
+ALL AUTHENTICATED E2E TESTS PASSED
+
+Summary:
+Individual verification checks: 18
+Failed checks: 0
+
+Evidence type:
+Manually recorded observed terminal output.
+
+Limitations:
+Controlled local Kubernetes environment.
+Synthetic healthcare data only.
+No live Azure deployment.
+No production availability or exactly-once delivery guarantee.
