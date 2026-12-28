@@ -121,7 +121,21 @@ The integration deployment was tested using a locally
 available container image. Published-image installation
 on a fresh cluster remains unverified.
 
-Network isolation for the integration service requires
-additional configuration and verification.
+NetworkPolicies now include the integration service.
+The policy manifest contains 30 rules, including default-deny,
+DNS access and explicit ingress and egress rules for:
+
+- Integration to PostgreSQL (TCP 5432).
+- Integration to RabbitMQ (TCP 5672).
+- Integration to Keycloak (TCP 8080).
+- Web to Integration (TCP 8083).
+
+The integration metrics port (9103) is not explicitly allowed
+by these policies.
+
+All policy manifests passed Kubernetes server-side dry-run
+validation. They remain unapplied in the local cluster.
+Runtime enforcement and complete network isolation require
+verification in a NetworkPolicy-capable cluster.
 
 See [Integration Service](integration-service.md).
