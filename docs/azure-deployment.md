@@ -82,6 +82,39 @@ before any production deployment.
 - Azure infrastructure validation through GitHub Actions.
 - Integration with the existing Continuous Delivery pipeline.
 
+## Current deployment scope and security limitations
+
+The Azure templates cover the Java API, Notification Service,
+Audit Service, web gateway, RabbitMQ, Keycloak and database bootstrap.
+
+The C# Integration Service is verified locally through Docker
+and Kubernetes but is not included in the Azure deployment
+templates or Azure gateway routing.
+
+The Azure-specific Nginx image was locally verified with:
+
+- Non-root execution using UID and GID 101.
+- All Linux capabilities dropped.
+- Privilege escalation disabled.
+- Internal HTTP port 8080.
+- Successful gateway health verification.
+
+Azure Container Apps target ports and gateway health probes
+are configured for port 8080.
+
+The NFS storage account uses default-deny network ACLs
+with access permitted from the Container Apps subnet.
+
+HTTPS-only storage access is disabled and the NFS share
+uses NoRootSquash. RabbitMQ initialization changes ownership
+of the mounted data directory when starting as root before
+switching to the rabbitmq user.
+
+NFS transport encryption, root permissions and effective
+network isolation require further cloud verification.
+
+Production security and live Azure operation are not verified.
+
 ## Remaining Cloud Verification
 
 The following activities have not been completed in Azure:
