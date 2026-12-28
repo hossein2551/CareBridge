@@ -1,2 +1,5 @@
 # Verified false positive: GHCR image tag containing a Git commit SHA.
 1d5cb9390e80b5e132e475d696987d971f430406:infrastructure/kubernetes/base/backend.yaml:generic-api-key:36
+
+# Verified false positive: GHCR image tag for verified release ac4aa16.
+071c86799e16b05e75f4fbac74bbfd758e8fbf43:infrastructure/kubernetes/base/backend.yaml:generic-api-key:36
