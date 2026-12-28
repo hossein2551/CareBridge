@@ -59,6 +59,7 @@ spec:
                 - carebridge_user
                 - -d
                 - carebridge_db
+            timeoutSeconds: 5
             periodSeconds: 5
             failureThreshold: 60
           readinessProbe:
@@ -69,6 +70,7 @@ spec:
                 - carebridge_user
                 - -d
                 - carebridge_db
+            timeoutSeconds: 5
             periodSeconds: 5
           livenessProbe:
             exec:
@@ -78,6 +80,7 @@ spec:
                 - carebridge_user
                 - -d
                 - carebridge_db
+            timeoutSeconds: 5
             periodSeconds: 10
             failureThreshold: 6
           volumeMounts:
@@ -154,6 +157,7 @@ spec:
                 - carebridge_notification_user
                 - -d
                 - carebridge_notification_db
+            timeoutSeconds: 5
             periodSeconds: 5
             failureThreshold: 60
           readinessProbe:
@@ -164,6 +168,7 @@ spec:
                 - carebridge_notification_user
                 - -d
                 - carebridge_notification_db
+            timeoutSeconds: 5
             periodSeconds: 5
           livenessProbe:
             exec:
@@ -173,6 +178,7 @@ spec:
                 - carebridge_notification_user
                 - -d
                 - carebridge_notification_db
+            timeoutSeconds: 5
             periodSeconds: 10
             failureThreshold: 6
           volumeMounts:
@@ -249,6 +255,7 @@ spec:
                 - carebridge_audit_user
                 - -d
                 - carebridge_audit_db
+            timeoutSeconds: 5
             periodSeconds: 5
             failureThreshold: 60
           readinessProbe:
@@ -259,6 +266,7 @@ spec:
                 - carebridge_audit_user
                 - -d
                 - carebridge_audit_db
+            timeoutSeconds: 5
             periodSeconds: 5
           livenessProbe:
             exec:
@@ -268,6 +276,7 @@ spec:
                 - carebridge_audit_user
                 - -d
                 - carebridge_audit_db
+            timeoutSeconds: 5
             periodSeconds: 10
             failureThreshold: 6
           volumeMounts:
@@ -344,6 +353,7 @@ spec:
                 - carebridge_integration_user
                 - -d
                 - carebridge_integration_db
+            timeoutSeconds: 5
             periodSeconds: 5
             failureThreshold: 60
           readinessProbe:
@@ -354,6 +364,7 @@ spec:
                 - carebridge_integration_user
                 - -d
                 - carebridge_integration_db
+            timeoutSeconds: 5
             periodSeconds: 5
           livenessProbe:
             exec:
@@ -363,6 +374,7 @@ spec:
                 - carebridge_integration_user
                 - -d
                 - carebridge_integration_db
+            timeoutSeconds: 5
             periodSeconds: 10
             failureThreshold: 6
           volumeMounts:
