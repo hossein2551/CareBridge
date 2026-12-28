@@ -37,8 +37,18 @@ spec:
           periodSeconds: 20
           timeoutSeconds: 5
         name: web
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 101
+          runAsGroup: 101
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
         ports:
-        - containerPort: 80
+        - containerPort: 8080
           name: http
         readinessProbe:
           httpGet:

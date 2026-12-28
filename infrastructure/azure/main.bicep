@@ -419,7 +419,7 @@ module webApp './modules/container-app.bicep' = if (deployApplications) {
     image: '${registry.outputs.loginServer}/carebridge-web-azure:${imageTag}'
     cpu: '0.25'
     memory: '0.5Gi'
-    targetPort: 80
+    targetPort: 8080
     externalIngress: true
     transport: 'http'
     environmentVariables: [
@@ -436,7 +436,7 @@ module webApp './modules/container-app.bicep' = if (deployApplications) {
       {
         type: 'Startup'
         httpGet: {
-          port: 80
+          port: 8080
           path: '/gateway/health'
         }
         periodSeconds: 10
@@ -446,7 +446,7 @@ module webApp './modules/container-app.bicep' = if (deployApplications) {
       {
         type: 'Readiness'
         httpGet: {
-          port: 80
+          port: 8080
           path: '/gateway/health'
         }
         periodSeconds: 10
@@ -456,7 +456,7 @@ module webApp './modules/container-app.bicep' = if (deployApplications) {
       {
         type: 'Liveness'
         httpGet: {
-          port: 80
+          port: 8080
           path: '/gateway/health'
         }
         periodSeconds: 20

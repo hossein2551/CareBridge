@@ -31,6 +31,12 @@ COPY infrastructure/azure/web/15-configure-gateway.sh /docker-entrypoint.d/15-co
 RUN sed -i 's/\r$//' /docker-entrypoint.d/15-configure-gateway.sh \
     && chmod 755 /docker-entrypoint.d/15-configure-gateway.sh
 
-EXPOSE 80
+COPY carebridge-web/nginx-main.conf /etc/nginx/nginx.conf
 
-HEALTHCHECK --interval=10s --timeout=5s --retries=5 CMD wget -q -O /dev/null http://127.0.0.1/gateway/health || exit 1
+RUN chown 101:101 /etc/nginx/conf.d /etc/nginx/conf.d/default.conf
+
+USER 101:101
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=10s --timeout=5s --retries=5 CMD wget -q -O /dev/null http://127.0.0.1:8080/gateway/health || exit 1
