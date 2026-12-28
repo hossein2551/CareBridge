@@ -65,6 +65,15 @@ spec:
             limits:
               cpu: "1000m"
               memory: "448Mi"
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 185
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
           startupProbe:
             httpGet:
               path: /q/health/started
@@ -154,6 +163,15 @@ spec:
             limits:
               cpu: "1000m"
               memory: "448Mi"
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 185
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
           startupProbe:
             httpGet:
               path: /q/health/started
@@ -243,6 +261,15 @@ spec:
             limits:
               cpu: "1000m"
               memory: "448Mi"
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 185
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
           startupProbe:
             httpGet:
               path: /q/health/started
