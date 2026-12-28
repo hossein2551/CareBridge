@@ -175,3 +175,29 @@ gateway routing and selected URL-attribute trace filtering.
 
 See [FHIR security and privacy](fhir-integration.md#security-and-privacy)
 for the implemented controls and their limitations.
+
+## Hardened application release verification
+
+Verified on December 28, 2026.
+
+Release commit: `ac4aa1690356cbf166c88899caf916cd879c364c`.
+
+Continuous Delivery run: 52383253775.
+
+- All nine CI/CD workflows passed.
+- HIGH and CRITICAL CodeQL security gate passed.
+- All five container images passed the Trivy security gate.
+- Five container SBOMs and one frontend npm SBOM were generated.
+- All five versioned images were published and verified in GHCR.
+- All five published images were deployed to local Kubernetes.
+- Non-root execution and runtime security controls were verified.
+- Authenticated Kubernetes E2E tests passed.
+
+Verification:
+https://github.com/hossein2551/CareBridge/actions/runs/52383253775
+
+A non-blocking Node.js 20 deprecation warning was reported
+for actions/upload-artifact@v5.
+
+These results apply to the verified release and configured
+security gates, not a guarantee of zero vulnerabilities.

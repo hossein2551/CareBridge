@@ -6,8 +6,8 @@ CareBridge supports local Kubernetes deployment using Docker Desktop.
 
 The environment includes:
 
-- API, Notification Service, Audit Service and web gateway.
-- Three independent PostgreSQL databases.
+- API, Notification Service, Audit Service, C# Integration Service and web gateway.
+- Four independent PostgreSQL databases.
 - RabbitMQ with persistent storage and automated bootstrap.
 - Keycloak authentication with persistent storage.
 - Services, ConfigMaps, Secrets and health probes.
@@ -117,9 +117,9 @@ PostgreSQL StatefulSet.
 Authenticated event delivery, application replacement,
 database persistence and broker recovery were verified.
 
-The integration deployment was tested using a locally
-available container image. Published-image installation
-on a fresh cluster remains unverified.
+The integration deployment was verified using both a locally
+built image and a published GHCR image.
+Installation on a fresh cluster remains unverified.
 
 NetworkPolicies now include the integration service.
 The policy manifest contains 30 rules, including default-deny,
@@ -139,3 +139,41 @@ Runtime enforcement and complete network isolation require
 verification in a NetworkPolicy-capable cluster.
 
 See [Integration Service](integration-service.md).
+
+
+## Verified hardened application release
+
+Verified on December 28, 2026.
+
+Release commit: `ac4aa1690356cbf166c88899caf916cd879c364c`.
+
+All five application deployments reference published GHCR
+images from the same verified release.
+
+| Verification | Result |
+|---|---|
+| Server-side manifest validation | Passed |
+| Sequential application rollouts | 5/5 passed |
+| Non-root application execution | 5/5 passed |
+| Dropped Linux capabilities | 5/5 passed |
+| Privilege escalation prevention | 5/5 passed |
+| Seccomp runtime filtering | 5/5 passed |
+| Authenticated gateway E2E | Passed |
+| Java and C# event delivery | Passed |
+| FHIR R4 interoperability | Passed |
+
+The four PostgreSQL StatefulSets use five-second health
+probe timeouts to reduce unnecessary restarts under local
+resource pressure.
+
+The web container listens internally on port 8080.
+The Kubernetes Service remains accessible on port 80,
+and the local port-forward remains 5174:80.
+
+These results were obtained in an existing single-node
+Docker Desktop Kubernetes cluster. Fresh installation,
+production scalability and NetworkPolicy enforcement
+remain outside this verification scope.
+
+See [Security Architecture](security.md) for runtime
+security controls and remaining limitations.
