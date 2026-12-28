@@ -1,8 +1,12 @@
 # Full Docker Environment
 
-CareBridge provides a complete local environment with 11 containers:
-three Quarkus services, three PostgreSQL databases, Vue with Nginx,
-RabbitMQ, Keycloak, Prometheus and Grafana.
+CareBridge provides a complete local multi-container environment
+with four independent backend services, four PostgreSQL databases,
+a Vue frontend with an Nginx gateway, RabbitMQ, Keycloak,
+Prometheus and Grafana.
+
+The backend consists of three Java 21 / Quarkus services and
+one C# / ASP.NET Core .NET 10 integration service.
 
 ## Prerequisites
 
