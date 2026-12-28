@@ -499,6 +499,13 @@ Appointment scheduling, filtering and status management.
 
 ![Appointment Management](docs/screenshots/appointments.png)
 
+### Appointment Calendar
+
+Weekly appointment overview with date navigation,
+healthcare unit filtering and appointment status filtering.
+
+![Appointment Calendar](docs/screenshots/calendar.png)
+
 ### Healthcare Units
 
 Healthcare unit directory and patient relationships.
@@ -507,7 +514,7 @@ Healthcare unit directory and patient relationships.
 
 ### Monitoring Dashboard
 
-Grafana monitoring of the three Java backend services.
+Historical Grafana screenshot from the verified Docker Compose environment, showing the three Java backend services.
 The C# Integration Service has a separate monitoring dashboard.
 
 ![Grafana Monitoring](docs/screenshots/monitoring.png)
