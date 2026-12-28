@@ -33,7 +33,7 @@ spec:
     spec:
       containers:
         - name: api
-          image: ghcr.io/hossein2551/carebridge-api:sha-8118002ceab493e9f81cbd7122e9ccae1b130010
+          image: ghcr.io/hossein2551/carebridge-api:sha-ac4aa1690356cbf166c88899caf916cd879c364c
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -131,7 +131,7 @@ spec:
     spec:
       containers:
         - name: notification
-          image: ghcr.io/hossein2551/carebridge-notification-service:sha-8118002ceab493e9f81cbd7122e9ccae1b130010
+          image: ghcr.io/hossein2551/carebridge-notification-service:sha-ac4aa1690356cbf166c88899caf916cd879c364c
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -229,7 +229,7 @@ spec:
     spec:
       containers:
         - name: audit
-          image: ghcr.io/hossein2551/carebridge-audit-service:sha-8118002ceab493e9f81cbd7122e9ccae1b130010
+          image: ghcr.io/hossein2551/carebridge-audit-service:sha-ac4aa1690356cbf166c88899caf916cd879c364c
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -331,7 +331,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: integration
-          image: carebridge-integration-service:2.0
+          image: ghcr.io/hossein2551/carebridge-integration-service:sha-ac4aa1690356cbf166c88899caf916cd879c364c
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

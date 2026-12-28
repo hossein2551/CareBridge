@@ -28,7 +28,7 @@ spec:
         app: web
     spec:
       containers:
-      - image: ghcr.io/hossein2551/carebridge-web:sha-8118002ceab493e9f81cbd7122e9ccae1b130010
+      - image: ghcr.io/hossein2551/carebridge-web:sha-ac4aa1690356cbf166c88899caf916cd879c364c
         imagePullPolicy: IfNotPresent
         livenessProbe:
           httpGet:
