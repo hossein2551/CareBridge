@@ -5,26 +5,28 @@
 CareBridge is a distributed healthcare integration platform designed to demonstrate independent services, asynchronous communication, reliable event processing, application security and observability.
 
 ```mermaid
-flowchart LR
+flowchart TD
     USER[Healthcare Staff] --> WEB[Vue 3 Frontend]
-    WEB -->|REST / JWT| API[Core API]
     WEB <-->|OIDC| KC[Keycloak]
-    KC -. Token validation .-> API
-    API --> DB1[(Core Database)]
-    DB1 --> OUTBOX[Outbox Publisher]
-    OUTBOX --> RMQ[RabbitMQ]
-    RMQ --> NQ[Notification Queue]
-    RMQ --> AQ[Audit Queue]
-    NQ --> NS[Notification Service]
-    AQ --> AS[Audit Service]
-    NS --> DB2[(Notification Database)]
-    AS --> DB3[(Audit Database)]
-    MQ --> IS[C# Integration Service]
-    IS --> DB4[(Integration Database)]
-    KC -. Token validation .-> IS
-    ADMIN --> IS
-    KC -. Token validation .-> AS
-    ADMIN[Administrator] --> AS
+    WEB -->|REST / JWT| GW[Nginx API Gateway]
+    GW -->|REST / FHIR R4| API[Java Core API]
+    GW -->|Protected REST| AS[Java Audit Service]
+    GW -->|Protected REST| IS[C# Integration Service]
+    API --> DB1[(Core PostgreSQL)]
+    DB1 --> OUTBOX[Transactional Outbox Publisher]
+    OUTBOX --> RMQ[RabbitMQ - carebridge.events]
+    RMQ -->|appointment.created| NQ[carebridge.notification]
+    RMQ -->|appointment.#| AQ[carebridge.audit]
+    RMQ -->|appointment.created| IQ[carebridge.integration]
+    NQ --> NS[Java Notification Service]
+    AQ --> AS
+    IQ --> IS
+    NS --> DB2[(Notification PostgreSQL)]
+    AS --> DB3[(Audit PostgreSQL)]
+    IS --> DB4[(Integration PostgreSQL)]
+    KC -. JWT validation .-> API
+    KC -. JWT validation .-> AS
+    KC -. JWT validation .-> IS
 ```
 
 ## 2. Service Boundaries
@@ -34,7 +36,7 @@ flowchart LR
 | Core API | Patients, healthcare units, appointments and event publication | carebridge_db |
 | Notification Service | Simulated notification processing | carebridge_notification_db |
 | Audit Service | Audit event persistence and protected read-only access | carebridge_audit_db |
-| Integration Service | Event validation and simulated external-format transformation | carebridge_integration_db |
+| Integration Service | Event validation and FHIR R4 Appointment transformation | carebridge_integration_db |
 
 Each backend service has its own application lifecycle, database configuration and automated test suite.
 
@@ -174,7 +176,31 @@ Credentials are supplied through environment variables.
 
 The Integration Service validates JWT issuer, audience,
 signature and expiration. Its read-only REST endpoints
-require the ADMIN role.
+require the IntegrationAdmin authorization policy.
+
+### Container Security
+
+All five application containers have been verified in Kubernetes
+with the following runtime security controls:
+
+- Non-root execution.
+- All Linux capabilities dropped.
+- Privilege escalation disabled.
+- RuntimeDefault seccomp profile.
+
+The Java services run with UID 185, the C# service with
+UID 1654 and the Nginx gateway with UID 101.
+
+The Java services retain GID 0. Read-only root filesystems
+are not enforced.
+
+These controls apply to application containers, not all
+infrastructure containers.
+
+Kubernetes NetworkPolicies are prepared and syntax-validated,
+but effective network isolation has not been verified.
+
+See [Security](security.md) for detailed verification results.
 
 ## 7. Observability
 
@@ -183,6 +209,7 @@ flowchart LR
     API[Core API :9100] -->|Metrics| PROM[Prometheus :9090]
     NS[Notification Service :9101] -->|Metrics| PROM
     AS[Audit Service :9102] -->|Metrics| PROM
+    IS[C# Integration Service :9103] -->|Metrics| PROM
     GRAFANA[Grafana :3001] -->|PromQL queries| PROM
 ```
 
@@ -261,6 +288,14 @@ supported contract, security controls and limitations.
 - Local development monitoring rather than hardened production monitoring.
 - No automated production deployment.
 - No completed healthcare regulatory compliance assessment.
+
+- Kubernetes verification uses a local single-node cluster.
+- Infrastructure high availability is not established.
+- Kubernetes NetworkPolicy enforcement is not verified.
+- A complete fresh installation with empty persistent volumes is not verified.
+- Azure infrastructure is prepared but has not been deployed.
+- The C# Integration Service is not included in the Azure deployment templates.
+- FHIR R4 support covers selected resources and experimental profiles, not full FHIR conformance.
 
 ## 10. Related Documentation
 
