@@ -1,0 +1,6 @@
+ContainerAppConsoleLogs
+| where TimeGenerated > ago(1h)
+| where ContainerAppName startswith "carebridge-"
+| where Log has_any ("ERROR", "Exception", "FATAL")
+| project TimeGenerated, ContainerAppName, Log
+| order by TimeGenerated desc

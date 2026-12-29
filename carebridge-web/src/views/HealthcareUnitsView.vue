@@ -1,8 +1,9 @@
-﻿
+
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
 import {
   getHealthcareUnits,
+  createHealthcareUnit,
   type HealthcareUnit
 } from "../api/healthcareUnits";
 import { getPatients, type Patient } from "../api/patients";
@@ -53,6 +54,65 @@ async function viewPatients(unit: HealthcareUnit) {
   }
 }
 
+import { keycloak } from "../auth/keycloak";
+
+const isAdmin = computed(() => keycloak.hasRealmRole("ADMIN"));
+const showCreateForm = ref(false);
+const saving = ref(false);
+const createError = ref("");
+const success = ref("");
+
+const form = ref({
+  name: "",
+  city: "",
+  organizationCode: "",
+});
+
+function closeCreateForm() {
+  showCreateForm.value = false;
+  createError.value = "";
+  form.value = {
+    name: "",
+    city: "",
+    organizationCode: "",
+  };
+}
+
+async function submitUnit() {
+  if (!isAdmin.value || saving.value) return;
+
+  createError.value = "";
+  success.value = "";
+
+  const request = {
+    name: form.value.name.trim(),
+    city: form.value.city.trim(),
+    organizationCode: form.value.organizationCode.trim(),
+  };
+
+  if (!request.name || !request.city || !request.organizationCode) {
+    createError.value = "All fields are required.";
+    return;
+  }
+
+  saving.value = true;
+
+  try {
+    const created = await createHealthcareUnit(request);
+
+    closeCreateForm();
+    search.value = "";
+    success.value = `${created.name} was created successfully.`;
+
+    await loadUnits();
+  } catch (err) {
+    createError.value =
+      err instanceof Error ? err.message : "Failed to create healthcare unit.";
+  } finally {
+    saving.value = false;
+  }
+}
+
 onMounted(loadUnits);
 </script>
 
@@ -63,10 +123,79 @@ onMounted(loadUnits);
         <h1>Healthcare Units</h1>
         <p>Manage and explore registered healthcare units.</p>
       </div>
-      <button @click="loadUnits" :disabled="loading">
+      <div class="header-actions">
+        <button
+          v-if="isAdmin"
+          @click="showCreateForm = !showCreateForm"
+          :disabled="saving"
+        >
+          {{ showCreateForm ? "Hide form" : "Create healthcare unit" }}
+        </button>
+        <button @click="loadUnits" :disabled="loading">
         {{ loading ? "Loading..." : "Refresh" }}
       </button>
+      </div>
     </header>
+
+    <p v-if="success" class="success" role="status">
+      {{ success }}
+    </p>
+
+    <section v-if="isAdmin && showCreateForm" class="card">
+      <h2>Create healthcare unit</h2>
+
+      <form class="unit-form" @submit.prevent="submitUnit">
+        <label>
+          Healthcare unit name
+          <input
+            v-model="form.name"
+            required
+            maxlength="150"
+            placeholder="Healthcare unit name"
+          />
+        </label>
+
+        <label>
+          City
+          <input
+            v-model="form.city"
+            required
+            maxlength="100"
+            placeholder="City"
+          />
+        </label>
+
+        <label>
+          Organization code
+          <input
+            v-model="form.organizationCode"
+            required
+            maxlength="50"
+            placeholder="Organization code"
+          />
+        </label>
+
+        <p v-if="createError" class="error" role="alert">
+          {{ createError }}
+        </p>
+
+        <div class="header-actions">
+          <button type="submit" :disabled="saving">
+            {{ saving ? "Creating..." : "Create unit" }}
+          </button>
+
+          <button
+            type="button"
+            class="view"
+            :disabled="saving"
+            @click="closeCreateForm"
+          >
+            Cancel
+          </button>
+        </div>
+      </form>
+    </section>
+
 
     <div class="card">
       <div class="toolbar">
@@ -208,4 +337,42 @@ button {
   .page { padding: 16px; }
   .header, .toolbar { flex-wrap: wrap; }
 }
+
+.header-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.unit-form {
+  display: grid;
+  gap: 18px;
+  max-width: 600px;
+  margin-top: 20px;
+}
+
+.unit-form label {
+  display: grid;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.unit-form input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.success {
+  color: #15803d;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  padding: 14px;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 </style>

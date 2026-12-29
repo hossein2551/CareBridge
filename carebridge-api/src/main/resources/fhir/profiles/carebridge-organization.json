@@ -1,0 +1,56 @@
+{
+    "resourceType":  "StructureDefinition",
+    "id":  "carebridge-organization",
+    "url":  "https://carebridge.example/fhir/StructureDefinition/carebridge-organization",
+    "version":  "1.0.0",
+    "name":  "CareBridgeOrganization",
+    "title":  "CareBridge Organization Profile",
+    "status":  "draft",
+    "experimental":  true,
+    "publisher":  "CareBridge",
+    "description":  "CareBridge-specific FHIR R4 constraints for Organization resources.",
+    "fhirVersion":  "4.0.1",
+    "kind":  "resource",
+    "abstract":  false,
+    "type":  "Organization",
+    "baseDefinition":  "http://hl7.org/fhir/StructureDefinition/Organization",
+    "derivation":  "constraint",
+    "differential":  {
+                         "element":  [
+                                         {
+                                             "id":  "Organization",
+                                             "path":  "Organization"
+                                         },
+                                         {
+                                             "id":  "Organization.id",
+                                             "path":  "Organization.id",
+                                             "min":  1
+                                         },
+                                         {
+                                             "id":  "Organization.name",
+                                             "path":  "Organization.name",
+                                             "min":  1
+                                         },
+                                         {
+                                             "id":  "Organization.identifier",
+                                             "path":  "Organization.identifier",
+                                             "min":  1
+                                         },
+                                         {
+                                             "id":  "Organization.identifier.value",
+                                             "path":  "Organization.identifier.value",
+                                             "min":  1
+                                         },
+                                         {
+                                             "id":  "Organization.address",
+                                             "path":  "Organization.address",
+                                             "min":  1
+                                         },
+                                         {
+                                             "id":  "Organization.address.city",
+                                             "path":  "Organization.address.city",
+                                             "min":  1
+                                         }
+                                     ]
+                     }
+}

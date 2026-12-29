@@ -1,0 +1,8 @@
+services:
+  rabbitmq:
+    container_name: carebridge-rabbitmq-recovery-test
+    hostname: carebridge-rabbitmq-recovery-test
+    ports: !override
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:15673:15672"
+    restart: "no"

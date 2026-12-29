@@ -1,0 +1,66 @@
+{
+    "resourceType":  "StructureDefinition",
+    "id":  "carebridge-appointment",
+    "url":  "https://carebridge.example/fhir/StructureDefinition/carebridge-appointment",
+    "version":  "1.0.0",
+    "name":  "CareBridgeAppointment",
+    "title":  "CareBridge Appointment Profile",
+    "status":  "draft",
+    "experimental":  true,
+    "publisher":  "CareBridge",
+    "description":  "CareBridge-specific FHIR R4 constraints for Appointment resources.",
+    "fhirVersion":  "4.0.1",
+    "kind":  "resource",
+    "abstract":  false,
+    "type":  "Appointment",
+    "baseDefinition":  "http://hl7.org/fhir/StructureDefinition/Appointment",
+    "derivation":  "constraint",
+    "differential":  {
+                         "element":  [
+                                         {
+                                             "id":  "Appointment",
+                                             "path":  "Appointment"
+                                         },
+                                         {
+                                             "id":  "Appointment.id",
+                                             "path":  "Appointment.id",
+                                             "min":  1
+                                         },
+                                         {
+                                             "id":  "Appointment.status",
+                                             "path":  "Appointment.status",
+                                             "min":  1
+                                         },
+                                         {
+                                             "id":  "Appointment.start",
+                                             "path":  "Appointment.start",
+                                             "min":  1
+                                         },
+                                         {
+                                             "id":  "Appointment.end",
+                                             "path":  "Appointment.end",
+                                             "min":  1
+                                         },
+                                         {
+                                             "id":  "Appointment.participant",
+                                             "path":  "Appointment.participant",
+                                             "min":  1
+                                         },
+                                         {
+                                             "id":  "Appointment.participant.actor",
+                                             "path":  "Appointment.participant.actor",
+                                             "min":  1
+                                         },
+                                         {
+                                             "id":  "Appointment.participant.status",
+                                             "path":  "Appointment.participant.status",
+                                             "min":  1
+                                         },
+                                         {
+                                             "id":  "Appointment.supportingInformation",
+                                             "path":  "Appointment.supportingInformation",
+                                             "min":  1
+                                         }
+                                     ]
+                     }
+}

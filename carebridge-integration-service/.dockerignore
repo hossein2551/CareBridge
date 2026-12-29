@@ -1,0 +1,11 @@
+**/bin
+**/obj
+**/TestResults
+**/*.trx
+**/*.log
+**/.env*
+**/appsettings.Local.json
+.git
+.vs
+.vscode
+tests

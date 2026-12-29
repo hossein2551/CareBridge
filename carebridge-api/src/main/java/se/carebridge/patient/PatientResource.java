@@ -1,5 +1,11 @@
 package se.carebridge.patient;
 
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+
 import jakarta.inject.Inject;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.validation.Valid;
@@ -15,24 +21,46 @@ import se.carebridge.patient.dto.PatientResponse;
 @RolesAllowed({ "ADMIN", "DOCTOR", "NURSE" })
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
+@Tag(name = "Patients")
 public class PatientResource {
 
   @Inject
   PatientService patientService;
 
   @GET
+  @Operation(
+        operationId = "PatientResource.getAllPatients",
+        summary = "List accessible patients"
+    )
   public List<PatientResponse> getAllPatients() {
     return patientService.getAllPatients();
   }
 
   @GET
   @Path("/{id}")
+  @Operation(
+        operationId = "PatientResource.getPatientById",
+        summary = "Get patient by ID"
+    )
   public PatientResponse getPatientById(@PathParam("id") Long id) {
     return patientService.getPatientById(id);
   }
 
   @POST
   @RolesAllowed({ "ADMIN", "DOCTOR" })
+  @Operation(
+        operationId = "PatientResource.createPatient",
+        summary = "Create a patient"
+    )
+
+    @APIResponse(
+        responseCode = "201",
+        description = "Patient created",
+        content = @Content(
+            mediaType = "application/json",
+            schema = @Schema(implementation = PatientResponse.class)
+        )
+    )
   public Response createPatient(@Valid PatientRequest request) {
     PatientResponse saved = patientService.createPatient(request);
 
@@ -43,6 +71,10 @@ public class PatientResource {
   @PUT
   @Path("/{id}")
   @RolesAllowed({ "ADMIN", "DOCTOR" })
+  @Operation(
+        operationId = "PatientResource.updatePatient",
+        summary = "Update an existing patient"
+    )
   public PatientResponse updatePatient(
       @PathParam("id") Long id,
       @Valid PatientRequest request) {
@@ -52,6 +84,19 @@ public class PatientResource {
   @DELETE
   @Path("/{id}")
   @RolesAllowed("ADMIN")
+  @Operation(
+        operationId = "PatientResource.deletePatient",
+        summary = "Delete a patient"
+    )
+
+    @APIResponse(
+        responseCode = "204",
+        description = "Patient deleted"
+    )
+    @APIResponse(
+        responseCode = "404",
+        description = "Patient not found"
+    )
   public Response deletePatient(@PathParam("id") Long id) {
     boolean deleted = patientService.deletePatient(id);
 
@@ -64,6 +109,10 @@ public class PatientResource {
 
   @GET
   @Path("/search")
+  @Operation(
+        operationId = "PatientResource.searchPatients",
+        summary = "Search patients by name"
+    )
   public List<PatientResponse> searchPatients(
       @QueryParam("name") String name) {
 
@@ -76,6 +125,10 @@ public class PatientResource {
 
   @GET
   @Path("/page")
+  @Operation(
+        operationId = "PatientResource.getPatientsPage",
+        summary = "List patients with pagination"
+    )
   public se.carebridge.patient.dto.PatientPageResponse getPatientsPage(
       @QueryParam("page") @DefaultValue("0") int page,
       @QueryParam("size") @DefaultValue("10") int size) {
@@ -85,6 +138,10 @@ public class PatientResource {
 
   @GET
   @Path("/search/page")
+  @Operation(
+        operationId = "PatientResource.searchPatientsPage",
+        summary = "Search patients with pagination"
+    )
   public se.carebridge.patient.dto.PatientPageResponse searchPatientsPage(
       @QueryParam("name") @DefaultValue("") String name,
       @QueryParam("page") @DefaultValue("0") int page,
@@ -95,6 +152,10 @@ public class PatientResource {
 
   @GET
   @Path("/filter/page")
+  @Operation(
+        operationId = "PatientResource.filterPatientsPage",
+        summary = "Filter patients by name and healthcare unit"
+    )
   public se.carebridge.patient.dto.PatientPageResponse filterPatientsPage(
       @QueryParam("name") @DefaultValue("") String name,
       @QueryParam("healthcareUnitId") Long healthcareUnitId,

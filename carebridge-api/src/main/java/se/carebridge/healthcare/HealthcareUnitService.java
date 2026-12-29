@@ -78,4 +78,91 @@ public class HealthcareUnitService {
 
         return toResponse(entity);
     }
+
+    @jakarta.inject.Inject
+    se.carebridge.security.HealthcareAccessService accessService;
+
+    @Transactional
+    public se.carebridge.fhir.FhirSearchPage<HealthcareUnitResponse>
+            searchFhirOrganizations(
+                Long id,
+                String name,
+                String identifier,
+                String city,
+                int offset,
+                int count) {
+
+        if (offset < 0 || count < 1 || count > 100 ||
+                offset > Integer.MAX_VALUE - count) {
+            throw new jakarta.ws.rs.BadRequestException(
+                "Invalid FHIR pagination");
+        }
+
+        StringBuilder query = new StringBuilder("1 = 1");
+
+        java.util.Map<String, Object> parameters =
+            new java.util.HashMap<>();
+
+        if (id != null) {
+            query.append(" AND id = :id");
+            parameters.put("id", id);
+        }
+
+        if (name != null && !name.isBlank()) {
+            query.append(
+                " AND LOWER(name) LIKE :name ESCAPE '!'");
+            parameters.put("name", fhirStringPrefix(name));
+        }
+
+        if (identifier != null && !identifier.isBlank()) {
+            query.append(
+                " AND organizationCode = :identifier");
+            parameters.put("identifier", identifier);
+        }
+
+        if (city != null && !city.isBlank()) {
+            query.append(
+                " AND LOWER(city) LIKE :city ESCAPE '!'");
+            parameters.put("city", fhirStringPrefix(city));
+        }
+
+        if (!accessService.isAdmin()) {
+            List<Long> allowedIds =
+                accessService.getAllowedUnitIds();
+
+            if (allowedIds.isEmpty()) {
+                return new se.carebridge.fhir.FhirSearchPage<>(
+                    List.of(), 0, offset, count);
+            }
+
+            query.append(" AND id IN :allowedIds");
+            parameters.put("allowedIds", allowedIds);
+        }
+
+        var search = HealthcareUnitEntity
+            .<HealthcareUnitEntity>find(
+                query.toString(),
+                io.quarkus.panache.common.Sort.by("id"),
+                parameters);
+
+        long total = search.count();
+
+        List<HealthcareUnitResponse> organizations = search
+            .range(offset, offset + count - 1)
+            .list()
+            .stream()
+            .map(this::toResponse)
+            .toList();
+
+        return new se.carebridge.fhir.FhirSearchPage<>(
+            organizations, total, offset, count);
+    }
+
+    private String fhirStringPrefix(String value) {
+        return value.trim()
+            .toLowerCase(Locale.ROOT)
+            .replace("!", "!!")
+            .replace("%", "!%")
+            .replace("_", "!_") + "%";
+    }
 }

@@ -1,0 +1,72 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: carebridge-api-config
+  namespace: carebridge
+data:
+  QUARKUS_HTTP_HOST: "0.0.0.0"
+  QUARKUS_DATASOURCE_JDBC_URL: "jdbc:postgresql://api-db:5432/carebridge_db"
+  QUARKUS_DATASOURCE_USERNAME: "carebridge_user"
+  QUARKUS_OIDC_AUTH_SERVER_URL: "http://keycloak:8080/realms/carebridge"
+  QUARKUS_HTTP_CORS_ORIGINS: "http://localhost:5174"
+  RABBITMQ_HOST: "rabbitmq"
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_USER: "carebridge"
+  OUTBOX_PUBLISHER_ENABLED: "true"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: carebridge-notification-config
+  namespace: carebridge
+data:
+  NOTIFICATION_HTTP_HOST: "0.0.0.0"
+  NOTIFICATION_HTTP_PORT: "8081"
+  NOTIFICATION_DB_URL: "jdbc:postgresql://notification-db:5432/carebridge_notification_db"
+  NOTIFICATION_DB_USER: "carebridge_notification_user"
+  RABBITMQ_HOST: "rabbitmq"
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_USER: "carebridge"
+  NOTIFICATION_CONSUMER_ENABLED: "true"
+  NOTIFICATION_SCHEDULER_ENABLED: "true"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: carebridge-audit-config
+  namespace: carebridge
+data:
+  AUDIT_HTTP_HOST: "0.0.0.0"
+  AUDIT_HTTP_PORT: "8082"
+  AUDIT_DB_URL: "jdbc:postgresql://audit-db:5432/carebridge_audit_db"
+  AUDIT_DB_USER: "carebridge_audit_user"
+  OIDC_AUTH_SERVER_URL: "http://keycloak:8080/realms/carebridge"
+  RABBITMQ_HOST: "rabbitmq"
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_USER: "carebridge"
+  AUDIT_CONSUMER_ENABLED: "true"
+  AUDIT_SCHEDULER_ENABLED: "true"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: carebridge-integration-config
+  namespace: carebridge
+data:
+  ASPNETCORE_ENVIRONMENT: "Development"
+  ASPNETCORE_URLS: "http://0.0.0.0:8083;http://0.0.0.0:9103"
+  Database__ApplyMigrations: "true"
+  RabbitMq__Host: "rabbitmq"
+  RabbitMq__Port: "5672"
+  RabbitMq__Username: "carebridge"
+  RabbitMq__VirtualHost: "/"
+  RabbitMq__Queue: "carebridge.integration"
+  RabbitMq__ConsumerEnabled: "true"
+  RabbitMq__PrefetchCount: "10"
+  Keycloak__Authority: "http://localhost:8280/realms/carebridge"
+  Keycloak__MetadataAddress: "http://keycloak:8080/realms/carebridge/.well-known/openid-configuration"
+  Keycloak__Audience: "carebridge-integration-service"
+  Keycloak__RequireHttpsMetadata: "false"
+  Metrics__ManagementPort: "9103"
+  Tracing__Enabled: "false"
+  DOTNET_PROCESSOR_COUNT: "2"

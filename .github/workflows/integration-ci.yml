@@ -1,0 +1,209 @@
+name: CareBridge Integration CI
+
+on:
+  push:
+    branches: [main, feature/carebridge-v2]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration-tests:
+    name: Test .NET Integration Service
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    services:
+      postgres:
+        image: postgres:18.4
+        env:
+          POSTGRES_USER: carebridge_integration_user
+          POSTGRES_PASSWORD: carebridge_ci_password
+          POSTGRES_DB: carebridge_integration_test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U carebridge_integration_user -d carebridge_integration_test_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      ConnectionStrings__IntegrationDb: Host=127.0.0.1;Port=5432;Database=carebridge_integration_test_db;Username=carebridge_integration_user;Password=carebridge_ci_password
+      INTEGRATION_TEST_RABBITMQ_HOST: 127.0.0.1
+      INTEGRATION_TEST_RABBITMQ_PORT: "5673"
+      INTEGRATION_TEST_RABBITMQ_USERNAME: carebridge
+      INTEGRATION_TEST_RABBITMQ_PASSWORD: carebridge_ci_rabbit_password
+      INTEGRATION_TEST_KEYCLOAK_AUTHORITY: http://localhost:8280/realms/carebridge
+      FULL_KEYCLOAK_ADMIN_PASSWORD: carebridge_ci_admin_password
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+      TEMP: /tmp
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.405'
+
+      - name: Restore dependencies
+        working-directory: carebridge-integration-service
+        run: dotnet restore CareBridge.Integration.sln
+
+      - name: Reject vulnerable NuGet dependencies
+        shell: pwsh
+        working-directory: carebridge-integration-service
+        run: |
+          $output = dotnet list CareBridge.Integration.sln package --vulnerable --include-transitive --format json
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "NuGet security scan failed"
+          }
+
+          $report = ($output -join "`n") | ConvertFrom-Json
+
+          if (@($report.projects).Count -eq 0) {
+              throw "No NuGet projects scanned"
+          }
+
+          $vulnerabilities = @(
+              foreach ($project in $report.projects) {
+                  foreach ($framework in $project.frameworks) {
+                      foreach ($package in ($framework.topLevelPackages + $framework.transitivePackages)) {
+                          foreach ($vulnerability in $package.vulnerabilities) {
+                              [PSCustomObject]@{
+                                  Package = $package.id
+                                  Version = $package.resolvedVersion
+                                  Severity = $vulnerability.severity
+                              }
+                          }
+                      }
+                  }
+              }
+          )
+
+          if ($vulnerabilities.Count -gt 0) {
+              $vulnerabilities | Format-Table -AutoSize
+              throw "Vulnerable NuGet dependencies detected"
+          }
+
+          Write-Host "NUGET SECURITY GATE PASSED"
+
+      - name: Start RabbitMQ
+        run: |
+          set -e
+          broker=carebridge-rabbitmq-recovery-test
+
+          docker run -d \
+            --name "$broker" \
+            -p 127.0.0.1:5673:5672 \
+            -p 127.0.0.1:15673:15672 \
+            -e RABBITMQ_DEFAULT_USER="$INTEGRATION_TEST_RABBITMQ_USERNAME" \
+            -e RABBITMQ_DEFAULT_PASS="$INTEGRATION_TEST_RABBITMQ_PASSWORD" \
+            rabbitmq:4.2.9-management
+
+          ready=false
+
+          for attempt in $(seq 1 60); do
+            if docker exec --user rabbitmq "$broker" rabbitmq-diagnostics -q check_running >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 3
+          done
+
+          if [ "$ready" != "true" ]; then
+            docker logs "$broker"
+            exit 1
+          fi
+
+          docker cp infrastructure/rabbitmq/definitions.json "$broker":/etc/rabbitmq/definitions.json
+          docker cp infrastructure/rabbitmq/init.sh "$broker":/tmp/init.sh
+          docker cp infrastructure/rabbitmq/healthcheck.sh "$broker":/tmp/healthcheck.sh
+
+          docker exec --user rabbitmq "$broker" sh /tmp/init.sh
+          docker exec --user rabbitmq "$broker" sh /tmp/healthcheck.sh
+
+      - name: Start Keycloak
+        run: |
+          set -e
+
+          docker run -d \
+            --name carebridge-integration-ci-keycloak \
+            -p 127.0.0.1:8280:8080 \
+            -e KC_HOSTNAME=http://localhost:8280 \
+            -e KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true \
+            -e KC_BOOTSTRAP_ADMIN_USERNAME=admin \
+            -e KC_BOOTSTRAP_ADMIN_PASSWORD="$FULL_KEYCLOAK_ADMIN_PASSWORD" \
+            -v "$GITHUB_WORKSPACE/infrastructure/keycloak:/opt/keycloak/data/import:ro" \
+            quay.io/keycloak/keycloak:26.8.0 \
+            start-dev --import-realm
+
+          for attempt in $(seq 1 120); do
+            if curl -fsS http://localhost:8280/realms/carebridge/.well-known/openid-configuration >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+
+          docker logs carebridge-integration-ci-keycloak
+          exit 1
+
+      - name: Configure Keycloak authentication
+        shell: pwsh
+        run: |
+          ./scripts/setup-compose-integration-auth.ps1
+          ./scripts/setup-e2e-auth.ps1
+
+          if (-not $env:FULL_E2E_CLIENT_SECRET) {
+              throw "E2E client secret missing"
+          }
+
+          Write-Host "::add-mask::$env:FULL_E2E_CLIENT_SECRET"
+
+          "INTEGRATION_TEST_KEYCLOAK_CLIENT_SECRET=$env:FULL_E2E_CLIENT_SECRET" |
+              Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Apply database migrations
+        working-directory: carebridge-integration-service
+        run: |
+          dotnet tool restore
+
+          dotnet ef database update \
+            --project src/CareBridge.Integration.Infrastructure \
+            --startup-project src/CareBridge.Integration.Api
+
+      - name: Run .NET tests
+        shell: pwsh
+        working-directory: carebridge-integration-service
+        run: ./run-tests.ps1
+
+      - name: Build integration application
+        working-directory: carebridge-integration-service
+        run: dotnet build CareBridge.Integration.sln --configuration Release --no-restore
+
+      - name: Build integration container
+        run: docker build -t carebridge-integration-service:ci carebridge-integration-service
+
+      - name: Failure diagnostics
+        if: failure()
+        run: |
+          free -m
+          docker ps -a
+          docker logs carebridge-rabbitmq-recovery-test || true
+          docker logs carebridge-integration-ci-keycloak || true
+
+      - name: Upload .NET test reports
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: integration-service-test-reports
+          path: carebridge-integration-service/tests/**/TestResults/*.trx
+          if-no-files-found: warn
+          retention-days: 30

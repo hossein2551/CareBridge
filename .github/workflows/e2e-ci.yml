@@ -1,0 +1,361 @@
+name: Authenticated E2E CI
+
+on:
+  push:
+    branches:
+      - main
+      - feature/carebridge-v2
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  authenticated-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Generate isolated test credentials
+        run: |
+          foreach ($name in @(
+              "FULL_API_DB_PASSWORD",
+              "FULL_NOTIFICATION_DB_PASSWORD",
+              "FULL_AUDIT_DB_PASSWORD",
+              "FULL_INTEGRATION_DB_PASSWORD",
+              "FULL_RABBITMQ_PASSWORD",
+              "FULL_KEYCLOAK_ADMIN_PASSWORD"
+          )) {
+              $value = [Guid]::NewGuid().ToString("N")
+              Write-Host "::add-mask::$value"
+              "$name=$value" >> $env:GITHUB_ENV
+          }
+
+      - name: Package and build backend images
+        run: |
+          foreach ($service in @(
+              "carebridge-api",
+              "carebridge-notification-service",
+              "carebridge-audit-service"
+          )) {
+              Push-Location $service
+              try {
+                  mvn -B package "-DskipTests" "-DskipITs=true"
+                  if ($LASTEXITCODE -ne 0) {
+                      throw "Packaging failed: $service"
+                  }
+              }
+              finally {
+                  Pop-Location
+              }
+
+              docker build -f "$service/src/main/docker/Dockerfile.jvm" -t "${service}:2.0" $service
+
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Docker build failed: $service"
+              }
+          }
+
+      - name: Build .NET integration image
+        run: |
+          docker build -t carebridge-integration-service:2.0 carebridge-integration-service
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Integration image build failed"
+          }
+
+      - name: Start infrastructure
+        run: |
+          docker compose -p carebridge-full -f docker-compose.full.yml up -d --wait --wait-timeout 240 api-db notification-db audit-db integration-db rabbitmq keycloak
+          if ($LASTEXITCODE -ne 0) {
+              throw "Infrastructure startup failed"
+          }
+
+      - name: Configure authentication
+        run: |
+          & ./scripts/setup-compose-integration-auth.ps1
+          & ./scripts/setup-e2e-auth.ps1
+
+          if (-not $env:FULL_E2E_CLIENT_SECRET) {
+              throw "E2E client secret missing"
+          }
+
+          Write-Host "::add-mask::$env:FULL_E2E_CLIENT_SECRET"
+          "FULL_E2E_CLIENT_SECRET=$env:FULL_E2E_CLIENT_SECRET" >> $env:GITHUB_ENV
+
+      - name: Start backend services
+        run: |
+          docker compose -p carebridge-full -f docker-compose.full.yml up -d api notification audit integration
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Backend startup failed"
+          }
+
+          foreach ($port in @(8181, 8182, 8183)) {
+              $ready = $false
+
+              for ($i = 0; $i -lt 90; $i++) {
+                  try {
+                      $response = Invoke-WebRequest -Uri "http://localhost:$port/q/metrics" -TimeoutSec 5
+
+                      if ($response.StatusCode -eq 200) {
+                          $ready = $true
+                          break
+                      }
+                  }
+                  catch {
+                      Start-Sleep -Seconds 2
+                  }
+              }
+
+              if (-not $ready) {
+                  throw "Service on port $port failed to start"
+              }
+
+              Write-Host "Service on port $port READY"
+          }
+
+          $integrationReady = $false
+
+          for ($i = 0; $i -lt 90; $i++) {
+              try {
+                  $response = Invoke-WebRequest `
+                      -Uri "http://localhost:8184/health/ready" `
+                      -TimeoutSec 5 -ErrorAction Stop
+
+                  if ($response.StatusCode -eq 200) {
+                      $integrationReady = $true
+                      break
+                  }
+              }
+              catch {}
+
+              Start-Sleep -Seconds 2
+          }
+
+          if (-not $integrationReady) {
+              throw "Integration service readiness failed"
+          }
+
+          Write-Host "Integration service READY"
+
+      - name: Run authenticated end-to-end tests
+        run: |
+          & ./scripts/run-e2e.ps1 -Integration
+
+      - name: Run JWT security tests
+        run: |
+          & ./scripts/test-jwt-security.ps1
+
+      - name: Verify outbox and health recovery
+        run: |
+          & ./scripts/test-outbox-health-recovery.ps1
+
+      - name: Verify circuit breaker and event recovery
+        run: |
+          & ./scripts/test-circuit-breaker-recovery.ps1
+
+      - name: Build and start API Gateway
+        run: |
+          docker compose -p carebridge-full -f docker-compose.full.yml build web
+          if ($LASTEXITCODE -ne 0) {
+              throw "Gateway build failed"
+          }
+
+          docker compose -p carebridge-full -f docker-compose.full.yml up -d --wait --wait-timeout 120 web
+          if ($LASTEXITCODE -ne 0) {
+              throw "Gateway startup failed"
+          }
+
+      - name: Run gateway security tests
+        run: |
+          & ./scripts/test-gateway-security.ps1
+
+      - name: Run authenticated gateway E2E tests
+        run: |
+          & ./scripts/run-e2e.ps1 -Gateway -Integration
+
+      - name: Run FHIR security tests
+        run: |
+          & ./scripts/test-fhir-security.ps1
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: carebridge-web/package-lock.json
+
+      - name: Install Playwright and Chromium
+        working-directory: carebridge-web
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
+
+          npx playwright install --with-deps chromium
+          if ($LASTEXITCODE -ne 0) { throw "Chromium installation failed" }
+
+      - name: Run Playwright browser tests
+        run: |
+          & ./scripts/setup-playwright-auth.ps1
+
+          if (-not $env:E2E_USERNAME -or -not $env:E2E_PASSWORD) {
+              throw "Playwright credentials missing"
+          }
+
+          Write-Host "::add-mask::$env:E2E_PASSWORD"
+
+          Push-Location carebridge-web
+          try {
+              npm run test:e2e
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Playwright tests failed"
+              }
+          }
+          finally {
+              Pop-Location
+          }
+
+      - name: Run k6 performance tests
+        run: |
+          $env:ACCESS_TOKEN = (Invoke-RestMethod `
+              -Method Post `
+              -Uri "http://localhost:8280/realms/carebridge/protocol/openid-connect/token" `
+              -Body @{
+                  grant_type = "client_credentials"
+                  client_id = "carebridge-e2e"
+                  client_secret = $env:FULL_E2E_CLIENT_SECRET
+              }).access_token
+
+          if (-not $env:ACCESS_TOKEN) {
+              throw "k6 access token missing"
+          }
+
+          Write-Host "::add-mask::$env:ACCESS_TOKEN"
+
+          try {
+              docker run --rm --network host `
+                  -v "${PWD}/scripts/k6:/scripts:ro" `
+                  -e ACCESS_TOKEN `
+                  -e BASE_URL=http://127.0.0.1:5174 `
+                  grafana/k6:1.0.0 run `
+                  /scripts/authenticated-reads.js
+
+              if ($LASTEXITCODE -ne 0) {
+                  throw "k6 performance thresholds failed"
+              }
+          }
+          finally {
+              Remove-Item Env:ACCESS_TOKEN -ErrorAction SilentlyContinue
+          }
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: playwright-report
+          path: carebridge-web/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+
+      - name: Verify gateway rate limiting
+        run: |
+          & ./scripts/test-gateway-rate-limit.ps1
+
+
+      - name: Verify gateway failure isolation and recovery
+        run: |
+          & ./scripts/test-gateway-recovery.ps1
+
+      - name: Verify distributed tracing and structured log correlation
+        run: |
+          docker compose -p carebridge-full -f docker-compose.full.yml -f docker-compose.tracing.yml up -d jaeger
+          if ($LASTEXITCODE -ne 0) { throw "Jaeger startup failed" }
+
+          docker compose -p carebridge-full -f docker-compose.full.yml -f docker-compose.tracing.yml up -d --no-deps --force-recreate api notification audit integration
+          if ($LASTEXITCODE -ne 0) { throw "Tracing services startup failed" }
+
+          foreach ($port in @(8181, 8182, 8183)) {
+              $ready = $false
+
+              for ($i = 0; $i -lt 90; $i++) {
+                  try {
+                      $health = Invoke-RestMethod "http://localhost:$port/q/health/ready" -TimeoutSec 5
+
+                      if ($health.status -eq "UP") {
+                          $ready = $true
+                          break
+                      }
+                  }
+                  catch {}
+
+                  Start-Sleep -Seconds 2
+              }
+
+              if (-not $ready) {
+                  throw "Service not ready: $port"
+              }
+          }
+
+          $integrationReady = $false
+
+          for ($i = 0; $i -lt 90; $i++) {
+              try {
+                  $response = Invoke-WebRequest `
+                      -Uri "http://localhost:8184/health/ready" `
+                      -TimeoutSec 5 -ErrorAction Stop
+
+                  if ($response.StatusCode -eq 200) {
+                      $integrationReady = $true
+                      break
+                  }
+              }
+              catch {}
+
+              Start-Sleep -Seconds 2
+          }
+
+          if (-not $integrationReady) {
+              throw "Integration service readiness failed"
+          }
+
+          Write-Host "Integration service READY"
+
+          docker compose -p carebridge-full -f docker-compose.full.yml -f docker-compose.tracing.yml restart web
+          if ($LASTEXITCODE -ne 0) { throw "Gateway restart failed" }
+
+          Start-Sleep -Seconds 5
+
+          Invoke-RestMethod "http://localhost:5174/fhir/metadata" | Out-Null
+          Invoke-RestMethod "http://localhost:16686/api/services" | Out-Null
+
+          & ./scripts/test-log-correlation.ps1
+
+      - name: Collect diagnostics on failure
+        if: failure()
+        run: |
+          docker compose -p carebridge-full -f docker-compose.full.yml ps
+          docker compose -p carebridge-full -f docker-compose.full.yml logs --no-color --tail 150
+
+      - name: Clean up test environment
+        if: always()
+        run: |
+          docker compose -p carebridge-full -f docker-compose.full.yml -f docker-compose.tracing.yml down -v --remove-orphans

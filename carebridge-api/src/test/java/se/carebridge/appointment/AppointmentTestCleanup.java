@@ -1,10 +1,11 @@
-
 package se.carebridge.appointment;
+
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
+import se.carebridge.outbox.OutboxEventEntity;
 
 @ApplicationScoped
 public class AppointmentTestCleanup {
@@ -21,6 +22,12 @@ public class AppointmentTestCleanup {
       throw new IllegalStateException(
           "Cleanup is only allowed in carebridge_test_db");
     }
+
+    OutboxEventEntity.delete(
+        "aggregateType = ?1 and aggregateId = ?2",
+        "Appointment",
+        id
+    );
 
     AppointmentEntity.deleteById(id);
   }

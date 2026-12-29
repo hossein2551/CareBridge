@@ -1,0 +1,7 @@
+ContainerAppConsoleLogs
+| where TimeGenerated > ago(24h)
+| where ContainerAppName startswith "carebridge-"
+| summarize LogCount = count()
+    by ContainerAppName, bin(TimeGenerated, 5m)
+| order by TimeGenerated asc
+| render timechart

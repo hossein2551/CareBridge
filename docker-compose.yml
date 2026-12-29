@@ -1,0 +1,35 @@
+services:
+  rabbitmq:
+    image: rabbitmq:4.2.9-management
+    container_name: carebridge-rabbitmq
+    hostname: carebridge-rabbitmq
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-carebridge}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ./infrastructure/rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/90-carebridge.conf:ro
+      - ./infrastructure/rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+      - ./infrastructure/rabbitmq/init.sh:/etc/rabbitmq/init.sh:ro
+      - ./infrastructure/rabbitmq/healthcheck.sh:/etc/rabbitmq/healthcheck.sh:ro
+
+    post_start:
+      - command: /bin/sh /etc/rabbitmq/init.sh
+        user: rabbitmq
+
+    healthcheck:
+      test: ["CMD", "/bin/sh", "/etc/rabbitmq/healthcheck.sh"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  rabbitmq_data:

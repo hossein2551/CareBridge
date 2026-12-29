@@ -37,6 +37,12 @@ public class AppointmentEntity extends PanacheEntityBase {
   @Column(name = "appointment_time", nullable = false)
   public LocalDateTime appointmentTime;
 
+  @Column(name = "appointment_end_time")
+  public LocalDateTime appointmentEndTime;
+
+  @Column(name = "appointment_time_zone", length = 100)
+  public String appointmentTimeZone;
+
   @Enumerated(EnumType.STRING)
   @Column(nullable = false)
   public AppointmentStatus status;

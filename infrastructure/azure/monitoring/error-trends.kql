@@ -1,0 +1,8 @@
+ContainerAppConsoleLogs
+| where TimeGenerated > ago(1h)
+| where ContainerAppName startswith "carebridge-"
+| where Log has_any ("ERROR", "Exception", "FATAL")
+| summarize ErrorCount = count()
+    by ContainerAppName, bin(TimeGenerated, 5m)
+| order by TimeGenerated asc
+| render timechart

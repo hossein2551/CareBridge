@@ -245,7 +245,7 @@ onMounted(() => {
           <table>
             <thead>
               <tr>
-                <th>Date and time</th>
+                <th>Start and end time</th>
                 <th>Healthcare unit</th>
                 <th>Status</th>
               </tr>
@@ -257,6 +257,10 @@ v-for="appointment in filteredPatientAppointments"                :key="appointm
               >
                 <td>
                   {{ formatDateTime(appointment.appointmentTime) }}
+                  <div v-if="appointment.appointmentEndTime">
+                    End: {{ formatDateTime(appointment.appointmentEndTime) }}
+                  </div>
+                  <small v-else>End time not recorded</small>
                 </td>
 
                 <td>

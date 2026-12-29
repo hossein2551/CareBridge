@@ -1,6 +1,7 @@
 package se.carebridge.healthcare;
 
 import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
@@ -30,6 +31,7 @@ public class HealthcareUnitResourceTest {
     }
 
     @Test
+    @TestSecurity(user = "test-admin", roles = {"ADMIN"})
     public void shouldCreateAndGetHealthcareUnit() {
         String code = "TEST-" + UUID.randomUUID();
 
@@ -61,6 +63,7 @@ public class HealthcareUnitResourceTest {
     }
 
     @Test
+    @TestSecurity(user = "test-admin", roles = {"ADMIN"})
     public void shouldFindHealthcareUnitByCity() {
         String code = "TEST-" + UUID.randomUUID();
 
@@ -89,6 +92,7 @@ public class HealthcareUnitResourceTest {
     }
 
     @Test
+    @TestSecurity(user = "test-admin", roles = {"ADMIN"})
     public void shouldRejectInvalidHealthcareUnit() {
         given()
             .contentType("application/json")
@@ -106,6 +110,7 @@ public class HealthcareUnitResourceTest {
     }
 
     @Test
+    @TestSecurity(user = "test-admin", roles = {"ADMIN"})
     public void shouldReturn404ForUnknownUnit() {
         given()
         .when()

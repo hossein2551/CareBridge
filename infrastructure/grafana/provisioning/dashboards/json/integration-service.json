@@ -1,0 +1,422 @@
+{
+    "schemaVersion":  41,
+    "time":  {
+                 "to":  "now",
+                 "from":  "now-1h"
+             },
+    "version":  1,
+    "panels":  [
+                   {
+                       "id":  1,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "none",
+                                                            "mappings":  [
+                                                                             {
+                                                                                 "options":  {
+                                                                                                 "1":  {
+                                                                                                           "text":  "UP",
+                                                                                                           "color":  "green"
+                                                                                                       },
+                                                                                                 "0":  {
+                                                                                                           "text":  "DOWN",
+                                                                                                           "color":  "red"
+                                                                                                       }
+                                                                                             },
+                                                                                 "type":  "value"
+                                                                             }
+                                                                         ]
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  0,
+                                       "w":  12,
+                                       "h":  6,
+                                       "x":  0
+                                   },
+                       "targets":  [
+                                       {
+                                           "instant":  true,
+                                           "expr":  "up{job=\"carebridge-integration-service\"}",
+                                           "refId":  "A",
+                                           "range":  false
+                                       }
+                                   ],
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "type":  "stat",
+                       "title":  "Service availability"
+                   },
+                   {
+                       "id":  2,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "none",
+                                                            "mappings":  [
+                                                                             {
+                                                                                 "options":  {
+                                                                                                 "1":  {
+                                                                                                           "text":  "UP",
+                                                                                                           "color":  "green"
+                                                                                                       },
+                                                                                                 "0":  {
+                                                                                                           "text":  "DOWN",
+                                                                                                           "color":  "red"
+                                                                                                       }
+                                                                                             },
+                                                                                 "type":  "value"
+                                                                             }
+                                                                         ]
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  0,
+                                       "w":  12,
+                                       "h":  6,
+                                       "x":  12
+                                   },
+                       "targets":  [
+                                       {
+                                           "instant":  true,
+                                           "expr":  "carebridge_integration_consumer_connected",
+                                           "refId":  "A",
+                                           "range":  false
+                                       }
+                                   ],
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "type":  "stat",
+                       "title":  "RabbitMQ connection"
+                   },
+                   {
+                       "id":  3,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  6,
+                                       "w":  12,
+                                       "h":  6,
+                                       "x":  0
+                                   },
+                       "targets":  [
+                                       {
+                                           "instant":  true,
+                                           "expr":  "carebridge_integration_events_processed_total",
+                                           "refId":  "A",
+                                           "range":  false
+                                       }
+                                   ],
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "type":  "stat",
+                       "title":  "Processed events"
+                   },
+                   {
+                       "id":  4,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  6,
+                                       "w":  12,
+                                       "h":  6,
+                                       "x":  12
+                                   },
+                       "targets":  [
+                                       {
+                                           "instant":  true,
+                                           "expr":  "carebridge_integration_events_duplicate_total",
+                                           "refId":  "A",
+                                           "range":  false
+                                       }
+                                   ],
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "type":  "stat",
+                       "title":  "Duplicate events"
+                   },
+                   {
+                       "id":  5,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  12,
+                                       "w":  12,
+                                       "h":  6,
+                                       "x":  0
+                                   },
+                       "targets":  [
+                                       {
+                                           "instant":  true,
+                                           "expr":  "carebridge_integration_events_rejected_total",
+                                           "refId":  "A",
+                                           "range":  false
+                                       }
+                                   ],
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "type":  "stat",
+                       "title":  "Rejected events"
+                   },
+                   {
+                       "id":  6,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  12,
+                                       "w":  12,
+                                       "h":  6,
+                                       "x":  12
+                                   },
+                       "targets":  [
+                                       {
+                                           "instant":  true,
+                                           "expr":  "carebridge_integration_processing_failures_total",
+                                           "refId":  "A",
+                                           "range":  false
+                                       }
+                                   ],
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "type":  "stat",
+                       "title":  "Processing failures"
+                   },
+                   {
+                       "id":  7,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  18,
+                                       "w":  12,
+                                       "h":  6,
+                                       "x":  0
+                                   },
+                       "targets":  [
+                                       {
+                                           "instant":  false,
+                                           "expr":  "carebridge_integration_connection_failures_total",
+                                           "refId":  "A",
+                                           "range":  true
+                                       }
+                                   ],
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "type":  "timeseries",
+                       "title":  "Connection failures"
+                   },
+                   {
+                       "id":  8,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "s"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  18,
+                                       "w":  12,
+                                       "h":  6,
+                                       "x":  12
+                                   },
+                       "targets":  [
+                                       {
+                                           "instant":  false,
+                                           "expr":  "histogram_quantile(0.95, sum by (le) (rate(carebridge_integration_processing_duration_seconds_bucket[5m])))",
+                                           "refId":  "A",
+                                           "range":  true
+                                       }
+                                   ],
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "type":  "timeseries",
+                       "title":  "Processing latency p95"
+                   },
+                   {
+                       "id":  9,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "reqps"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  24,
+                                       "w":  12,
+                                       "h":  6,
+                                       "x":  0
+                                   },
+                       "targets":  [
+                                       {
+                                           "instant":  false,
+                                           "expr":  "sum(rate(http_requests_received_total{job=\"carebridge-integration-service\"}[5m]))",
+                                           "refId":  "A",
+                                           "range":  true
+                                       }
+                                   ],
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "type":  "timeseries",
+                       "title":  "HTTP request rate"
+                   },
+                   {
+                       "id":  10,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "none"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  24,
+                                       "w":  12,
+                                       "h":  6,
+                                       "x":  12
+                                   },
+                       "targets":  [
+                                       {
+                                           "instant":  false,
+                                           "expr":  "rate(process_cpu_seconds_total{job=\"carebridge-integration-service\"}[5m])",
+                                           "refId":  "A",
+                                           "range":  true
+                                       }
+                                   ],
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "type":  "timeseries",
+                       "title":  "CPU usage"
+                   },
+                   {
+                       "id":  11,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "bytes"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  30,
+                                       "w":  12,
+                                       "h":  6,
+                                       "x":  0
+                                   },
+                       "targets":  [
+                                       {
+                                           "instant":  false,
+                                           "expr":  "process_working_set_bytes{job=\"carebridge-integration-service\"}",
+                                           "refId":  "A",
+                                           "range":  true
+                                       }
+                                   ],
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "type":  "timeseries",
+                       "title":  "Memory usage"
+                   },
+                   {
+                       "id":  12,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "ops"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  30,
+                                       "w":  12,
+                                       "h":  6,
+                                       "x":  12
+                                   },
+                       "targets":  [
+                                       {
+                                           "instant":  false,
+                                           "expr":  "rate(carebridge_integration_events_processed_total[5m])",
+                                           "refId":  "A",
+                                           "range":  true
+                                       }
+                                   ],
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "carebridge-prometheus"
+                                      },
+                       "type":  "timeseries",
+                       "title":  "Event processing rate"
+                   }
+               ],
+    "tags":  [
+                 "carebridge",
+                 "dotnet",
+                 "integration"
+             ],
+    "editable":  true,
+    "timezone":  "browser",
+    "refresh":  "15s",
+    "title":  "CareBridge - Integration Service",
+    "uid":  "carebridge-integration"
+}

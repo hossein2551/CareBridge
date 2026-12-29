@@ -1,0 +1,51 @@
+{
+    "resourceType":  "StructureDefinition",
+    "id":  "carebridge-patient",
+    "url":  "https://carebridge.example/fhir/StructureDefinition/carebridge-patient",
+    "version":  "1.0.0",
+    "name":  "CareBridgePatient",
+    "title":  "CareBridge Patient Profile",
+    "status":  "draft",
+    "experimental":  true,
+    "publisher":  "CareBridge",
+    "description":  "CareBridge-specific FHIR R4 constraints for Patient resources.",
+    "fhirVersion":  "4.0.1",
+    "kind":  "resource",
+    "abstract":  false,
+    "type":  "Patient",
+    "baseDefinition":  "http://hl7.org/fhir/StructureDefinition/Patient",
+    "derivation":  "constraint",
+    "differential":  {
+                         "element":  [
+                                         {
+                                             "id":  "Patient",
+                                             "path":  "Patient"
+                                         },
+                                         {
+                                             "id":  "Patient.id",
+                                             "path":  "Patient.id",
+                                             "min":  1
+                                         },
+                                         {
+                                             "id":  "Patient.name",
+                                             "path":  "Patient.name",
+                                             "min":  1
+                                         },
+                                         {
+                                             "id":  "Patient.name.family",
+                                             "path":  "Patient.name.family",
+                                             "min":  1
+                                         },
+                                         {
+                                             "id":  "Patient.name.given",
+                                             "path":  "Patient.name.given",
+                                             "min":  1
+                                         },
+                                         {
+                                             "id":  "Patient.birthDate",
+                                             "path":  "Patient.birthDate",
+                                             "min":  1
+                                         }
+                                     ]
+                     }
+}

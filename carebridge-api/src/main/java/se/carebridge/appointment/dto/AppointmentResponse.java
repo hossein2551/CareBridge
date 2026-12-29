@@ -1,4 +1,3 @@
-
 package se.carebridge.appointment.dto;
 
 import se.carebridge.appointment.AppointmentStatus;
@@ -9,5 +8,17 @@ public record AppointmentResponse(
     Long patientId,
     Long healthcareUnitId,
     LocalDateTime appointmentTime,
-    AppointmentStatus status) {
+    AppointmentStatus status,
+    LocalDateTime appointmentEndTime,
+    String appointmentTimeZone
+) {
+    public AppointmentResponse(
+            Long id,
+            Long patientId,
+            Long healthcareUnitId,
+            LocalDateTime appointmentTime,
+            AppointmentStatus status) {
+        this(id, patientId, healthcareUnitId,
+            appointmentTime, status, null, null);
+    }
 }

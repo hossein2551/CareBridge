@@ -296,4 +296,101 @@ public class PatientService {
             size
         );
     }
+
+    @Transactional
+    public se.carebridge.fhir.FhirSearchPage<PatientResponse>
+            searchFhirPatients(
+                Long id,
+                String name,
+                String family,
+                String given,
+                Integer birthYear,
+                Long organizationId,
+                int offset,
+                int count) {
+
+        if (offset < 0 || count < 1 || count > 100 ||
+                offset > Integer.MAX_VALUE - count) {
+            throw new BadRequestException(
+                "Invalid FHIR pagination");
+        }
+
+        StringBuilder query = new StringBuilder("1 = 1");
+        Map<String, Object> parameters = new HashMap<>();
+
+        if (id != null) {
+            query.append(" AND id = :id");
+            parameters.put("id", id);
+        }
+
+        if (name != null && !name.isBlank()) {
+            query.append(
+                " AND (LOWER(firstName) LIKE :name ESCAPE '!' " +
+                "OR LOWER(lastName) LIKE :name ESCAPE '!')");
+            parameters.put("name", fhirNamePrefix(name));
+        }
+
+        if (family != null && !family.isBlank()) {
+            query.append(
+                " AND LOWER(lastName) LIKE :family ESCAPE '!'");
+            parameters.put("family", fhirNamePrefix(family));
+        }
+
+        if (given != null && !given.isBlank()) {
+            query.append(
+                " AND LOWER(firstName) LIKE :given ESCAPE '!'");
+            parameters.put("given", fhirNamePrefix(given));
+        }
+
+        if (birthYear != null) {
+            query.append(" AND birthYear = :birthYear");
+            parameters.put("birthYear", birthYear);
+        }
+
+        if (organizationId != null) {
+            query.append(
+                " AND healthcareUnit.id = :organizationId");
+            parameters.put("organizationId", organizationId);
+        }
+
+        if (!accessService.isAdmin()) {
+            List<Long> allowedIds =
+                accessService.getAllowedUnitIds();
+
+            if (allowedIds.isEmpty()) {
+                return new se.carebridge.fhir.FhirSearchPage<>(
+                    List.of(), 0, offset, count);
+            }
+
+            query.append(
+                " AND healthcareUnit.id IN :allowedIds");
+
+            parameters.put("allowedIds", allowedIds);
+        }
+
+        var search = PatientEntity.<PatientEntity>find(
+            query.toString(),
+            Sort.by("id"),
+            parameters);
+
+        long total = search.count();
+
+        List<PatientResponse> patients = search
+            .range(offset, offset + count - 1)
+            .list()
+            .stream()
+            .map(this::toResponse)
+            .toList();
+
+        return new se.carebridge.fhir.FhirSearchPage<>(
+            patients, total, offset, count);
+    }
+
+    private String fhirNamePrefix(String value) {
+        return value.trim()
+            .toLowerCase(Locale.ROOT)
+            .replace("!", "!!")
+            .replace("%", "!%")
+            .replace("_", "!_") + "%";
+    }
 }

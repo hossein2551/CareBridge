@@ -1,0 +1,68 @@
+name: CareBridge Kubernetes CI
+
+on:
+  push:
+    branches:
+      - main
+      - feature/carebridge-v2
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.36.1
+
+      - name: Build Kubernetes manifests
+        run: |
+          kubectl kustomize infrastructure/kubernetes/base > rendered-kubernetes.yaml
+          test -s rendered-kubernetes.yaml
+
+      - name: Validate PowerShell syntax
+        shell: pwsh
+        run: |
+          $scripts = @(
+              "scripts/start-kubernetes.ps1",
+              "scripts/setup-kubernetes-nginx.ps1",
+              "scripts/setup-kubernetes-rabbitmq.ps1",
+              "scripts/run-e2e.ps1",
+              "scripts/test-kubernetes-outbox-recovery.ps1"
+          )
+
+          foreach ($script in $scripts) {
+              $tokens = $null
+              $errors = $null
+
+              [System.Management.Automation.Language.Parser]::ParseFile(
+                  (Join-Path $PWD $script),
+                  [ref]$tokens,
+                  [ref]$errors
+              ) | Out-Null
+
+              if ($errors.Count -gt 0) {
+                  throw "$script contains syntax errors: $errors"
+              }
+
+              Write-Host "$script PASSED"
+          }
+
+      - name: Upload rendered manifests
+        uses: actions/upload-artifact@v5
+        with:
+          name: kubernetes-manifests
+          path: rendered-kubernetes.yaml
+          retention-days: 30

@@ -1,11 +1,11 @@
-
+﻿
 name: CareBridge Frontend CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/carebridge-v2]
   pull_request:
-    branches: [main]
+    branches: [main, feature/carebridge-v2]
   workflow_dispatch:
 
 jobs:
