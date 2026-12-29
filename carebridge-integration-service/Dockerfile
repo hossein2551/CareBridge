@@ -17,7 +17,7 @@ RUN dotnet publish src/CareBridge.Integration.Api/CareBridge.Integration.Api.csp
     --output /app/publish \
     /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.16 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.1 AS runtime
 
 WORKDIR /app
 
