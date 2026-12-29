@@ -193,7 +193,7 @@ jobs:
           docker logs carebridge-rabbitmq-recovery-test || true
 
       - name: Upload OpenAPI contracts
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: openapi-contracts-${{ strategy.job-index }}
           path: |
@@ -203,7 +203,7 @@ jobs:
 
       - name: Upload test reports
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.service }}-test-reports
           path: |

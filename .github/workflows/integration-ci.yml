@@ -201,7 +201,7 @@ jobs:
 
       - name: Upload .NET test reports
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: integration-service-test-reports
           path: carebridge-integration-service/tests/**/TestResults/*.trx
